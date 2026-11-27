@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>瞬时划词翻译</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="head">
+    <div class="brand">
+      <span class="logo">译</span>
+      <div class="titles">
+        <strong>瞬时划词翻译</strong>
+        <small>Hover Translate</small>
+      </div>
+    </div>
+    <label class="switch" title="开启 / 关闭（Alt+T）">
+      <input type="checkbox" id="enabled">
+      <span class="slider"></span>
+    </label>
+  </header>
+
+  <div class="status" id="status">已开启</div>
+
+  <section class="rows">
+    <div class="row">
+      <span class="k">触发方式</span>
+      <select id="trigger">
+        <option value="hover">鼠标悬停</option>
+        <option value="selection">选中文本</option>
+      </select>
+    </div>
+
+    <div class="row">
+      <span class="k">悬停延迟</span>
+      <div class="range">
+        <input type="range" id="delay" min="0" max="600" step="20">
+        <output id="delayOut">180ms</output>
+      </div>
+    </div>
+
+    <div class="row">
+      <span class="k">主题</span>
+      <select id="theme">
+        <option value="auto">跟随系统</option>
+        <option value="light">浅色</option>
+        <option value="dark">深色</option>
+      </select>
+    </div>
+
+    <div class="row">
+      <span class="k">字号</span>
+      <div class="seg" id="sizeSeg">
+        <button data-v="sm">小</button>
+        <button data-v="md">中</button>
+        <button data-v="lg">大</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="toggles">
+    <label class="tg"><input type="checkbox" id="showPhonetic"><span>显示音标</span></label>
+    <label class="tg"><input type="checkbox" id="showExamples"><span>显示例句</span></label>
+    <label class="tg"><input type="checkbox" id="doubleClickSentence"><span>双击取整句</span></label>
+  </section>
+
+  <footer class="foot">
+    <button id="openOptions" class="link">更多设置</button>
+    <span class="sp"></span>
+    <span class="hint" id="hostHint"></span>
+  </footer>
+
+  <div class="blocked" id="blocked" hidden>
+    <p>当前网站已在黑名单中，不会弹出翻译。</p>
+    <button id="unblock" class="link">从黑名单移除</button>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

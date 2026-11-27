@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>瞬时划词翻译 · 设置</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <div class="logo">译</div>
+      <div>
+        <h1>瞬时划词翻译</h1>
+        <p>鼠标划过英文单词，立刻弹出中文释义。只读光标下一个词，不扫描页面、不改写网页。</p>
+      </div>
+    </header>
+
+    <section class="card">
+      <h2>基本</h2>
+
+      <div class="field">
+        <div class="label">
+          <span>启用插件</span>
+          <em>关闭后鼠标悬停不再弹窗，快捷键 <kbd>Alt</kbd>+<kbd>T</kbd> 可随时切换。</em>
+        </div>
+        <label class="switch"><input type="checkbox" id="enabled"><span class="slider"></span></label>
+      </div>
+
+      <div class="field">
+        <div class="label">
+          <span>触发方式</span>
+          <em>悬停：鼠标在词上停留即弹出。选中：拖选文本后松手才弹出。</em>
+        </div>
+        <select id="trigger">
+          <option value="hover">鼠标悬停</option>
+          <option value="selection">选中文本</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <div class="label">
+          <span>悬停延迟</span>
+          <em>鼠标停留多久后弹出。数值越小越快，但容易误触发；150–250ms 比较舒服。</em>
+        </div>
+        <div class="inline">
+          <input type="range" id="delay" min="0" max="600" step="20">
+          <output id="delayOut">180ms</output>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="label">
+          <span>弹窗自动隐藏</span>
+          <em>鼠标离开后多久消失。鼠标移到弹窗上时会暂停计时，方便复制。</em>
+        </div>
+        <div class="inline">
+          <input type="range" id="hideDelay" min="60" max="1500" step="20">
+          <output id="hideDelayOut">220ms</output>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>外观</h2>
+
+      <div class="field">
+        <div class="label"><span>主题</span><em>跟随系统时会自动适配网页的深色模式。</em></div>
+        <select id="theme">
+          <option value="auto">跟随系统</option>
+          <option value="light">浅色</option>
+          <option value="dark">深色</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <div class="label"><span>字号</span><em>弹窗整体大小。</em></div>
+        <div class="seg" id="sizeSeg">
+          <button data-v="sm">小</button>
+          <button data-v="md">中</button>
+          <button data-v="lg">大</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="label"><span>弹窗与鼠标的距离</span><em>单位像素。0 表示紧贴光标。</em></div>
+        <div class="inline">
+          <input type="range" id="offset" min="0" max="40" step="2">
+          <output id="offsetOut">14px</output>
+        </div>
+      </div>
+
+      <div class="preview-box">
+        <div class="label-plain">预览</div>
+        <div class="demo" id="demo">
+          <div class="demo-word">serendipity</div>
+          <div class="demo-phon">US ˌserənˈdɪpəti</div>
+          <div class="demo-def"><i>n.</i><span>意外发现珍奇事物的才能；机缘巧合</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>内容</h2>
+
+      <div class="field">
+        <div class="label"><span>显示音标</span><em>美式 / 英式音标。</em></div>
+        <label class="switch"><input type="checkbox" id="showPhonetic"><span class="slider"></span></label>
+      </div>
+
+      <div class="field">
+        <div class="label"><span>显示例句</span><em>最多显示 2 条双语例句。</em></div>
+        <label class="switch"><input type="checkbox" id="showExamples"><span class="slider"></span></label>
+      </div>
+
+      <div class="field">
+        <div class="label"><span>双击取整句</span><em>双击段落任意位置，翻译整个句子。</em></div>
+        <label class="switch"><input type="checkbox" id="doubleClickSentence"><span class="slider"></span></label>
+      </div>
+
+      <div class="field">
+        <div class="label"><span>自动朗读</span><em>弹出时自动念出单词发音（使用系统语音）。</em></div>
+        <label class="switch"><input type="checkbox" id="autoSpeak"><span class="slider"></span></label>
+      </div>
+
+      <div class="field">
+        <div class="label">
+          <span>最短 / 最长词长</span>
+          <em>超出范围的字串不翻译，避免把代码、编号当成单词。</em>
+        </div>
+        <div class="inline">
+          <input type="number" id="minLen" min="1" max="10">
+          <span class="dash">—</span>
+          <input type="number" id="maxLen" min="10" max="120">
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>黑名单</h2>
+      <div class="field col">
+        <div class="label">
+          <span>这些网站上不弹窗</span>
+          <em>每行一个域名，子域名同样生效（填入 <code>google.com</code> 会同时屏蔽 <code>mail.google.com</code>）。</em>
+        </div>
+        <textarea id="blacklist" rows="7" spellcheck="false"
+          placeholder="mail.google.com&#10;docs.google.com"></textarea>
+        <div class="row-actions">
+          <button class="btn primary" id="saveBlacklist">保存黑名单</button>
+          <button class="btn" id="addCurrent">添加当前网站</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>维护</h2>
+      <div class="field">
+        <div class="label">
+          <span>清空翻译缓存</span>
+          <em>缓存能让你重复看到的词瞬间出结果。改完设置或怀疑数据不对时可以清一次。</em>
+        </div>
+        <button class="btn" id="clearCache">清空缓存</button>
+      </div>
+      <div class="field">
+        <div class="label"><span>恢复默认设置</span><em>所有选项回到初始状态。</em></div>
+        <button class="btn danger" id="resetAll">恢复默认</button>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <span id="saved">设置会自动保存</span>
+      <span class="sp"></span>
+      <span class="ver">v1.0.0</span>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="options.js"></script>
+</body>
+</html>

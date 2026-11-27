@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Standalone render test</title>
+<style>
+  body { font: 16px/1.7 Georgia, serif; max-width: 760px; margin: 40px auto; padding: 0 20px; color: #222; background: #fff; }
+  h1 { font-size: 24px; }
+  code { background: #f0f0f0; padding: 1px 5px; border-radius: 4px; }
+  .hint { color: #888; font-size: 14px; }
+  .item { margin: 14px 0; padding: 10px 14px; background: #fafafa; border-radius: 8px; }
+</style>
+</head>
+<body>
+
+<h1>Standalone render test</h1>
+<p class="hint">用桩数据替换后台查询，验证真实浏览器里的取词与弹窗渲染。把鼠标停到下面任意英文单词上。</p>
+
+<div class="item"><b>serendipity</b> — The scientist made a serendipitous discovery while studying ubiquitous patterns.</div>
+<div class="item">This word is <b>hel</b>lo and this one is <em>dis</em><em>able</em>, split across tags.</div>
+<div class="item">Well-known: state-of-the-art, don't, H2O, COVID-19, v2.0, e-mail.</div>
+<div class="item">Artificial intelligence is transforming the way we work.</div>
+<div class="item" id="single">单字符测试：a b c</div>
+<div class="item" id="unknown">生造词测试：zzqqxxjjvv blorptastic</div>
+<div class="item"><code>const value = compute(data);</code></div>
+<div class="item"><input value="editable text here" style="width:100%;padding:8px;font:15px serif"> </div>
+<div class="item"><textarea style="width:100%;padding:8px;font:15px serif" rows="2">textarea with words</textarea></div>
+<div class="item" contenteditable="true" style="padding:8px;background:#fff;border:1px solid #ddd">contenteditable paragraph with words</div>
+
+<script>
+// ---------------------------------------------------------------- chrome 桩
+// 必须在 content.js 之前定义，模拟扩展后台
+(function () {
+  const FAKE = {
+    serendipitous: {
+      text: 'serendipitous', kind: 'word', source: 'youdao',
+      translation: '', phoneticText: 'serendipitous',
+      usphone: 'ˌserənˈdɪpətəs', ukphone: 'ˌserənˈdɪpətəs',
+      phonetic: 'ˌserənˈdɪpətəs',
+      defs: [
+        { pos: 'adj.', text: '意外发现美好事物的；机缘巧合的' }
+      ],
+      examples: [
+        { en: 'The scientist made a serendipitous discovery.', zh: '这位科学家做出了一个机缘巧合的发现。' },
+        { en: 'It was a serendipitous meeting.', zh: '那是一次意外的相遇。' }
+      ],
+      forms: {}, isPhrase: false
+    },
+    serendipity: {
+      text: 'serendipity', kind: 'word', source: 'youdao',
+      translation: '', phoneticText: 'serendipity',
+      usphone: 'ˌserənˈdɪpəti', ukphone: 'ˌserənˈdɪpəti',
+      phonetic: 'ˌserənˈdɪpəti',
+      defs: [{ pos: 'n.', text: '意外发现美好事物的运气，机缘巧合' }],
+      examples: [{ en: 'Serendipity played a role in the discovery.', zh: '机缘巧合在这次发现中起了作用。' }],
+      forms: { 复数: 'serendipities' }, isPhrase: false
+    },
+    hello: {
+      text: 'hello', kind: 'word', source: 'youdao',
+      translation: '', phoneticText: 'hello',
+      usphone: 'həˈloʊ', ukphone: 'həˈləʊ', phonetic: 'həˈləʊ',
+      defs: [
+        { pos: 'int.', text: '喂，你好（用于问候或打招呼）' },
+        { pos: 'n.', text: '招呼，问候' }
+      ],
+      examples: [{ en: 'Hello, how are you?', zh: '你好，你好吗？' }],
+      forms: { 复数: 'hellos', 第三人称单数: 'helloes', 现在分词: 'helloing', 过去式: 'helloed' },
+      isPhrase: false
+    },
+    disable: {
+      text: 'disable', kind: 'word', source: 'youdao',
+      translation: '', phoneticText: 'disable',
+      usphone: 'dɪsˈeɪbl', ukphone: 'dɪsˈeɪbl', phonetic: 'dɪsˈeɪbl',
+      defs: [{ pos: 'v.', text: '使失去能力；使无效；禁用' }],
+      examples: [{ en: 'The injury disabled him.', zh: '这次受伤使他失去了行动能力。' }],
+      forms: { 过去式: 'disabled', 现在分词: 'disabling' }, isPhrase: false
+    },
+    ubiquitous: {
+      text: 'ubiquitous', kind: 'word', source: 'youdao',
+      translation: '', phoneticText: 'ubiquitous',
+      usphone: 'juːˈbɪkwɪtəs', ukphone: 'juːˈbɪkwɪtəs', phonetic: 'juːˈbɪkwɪtəs',
+      defs: [{ pos: 'adj.', text: '普遍存在的，无所不在的' }],
+      examples: [], forms: {}, isPhrase: false
+    },
+    'state-of-the-art': {
+      text: 'state-of-the-art', kind: 'word', source: 'youdao',
+      translation: '', phoneticText: 'state-of-the-art',
+      usphone: '', ukphone: 'ˌsteɪt əv ði ˈɑːt', phonetic: 'ˌsteɪt əv ði ˈɑːt',
+      defs: [{ pos: 'adj.', text: '最先进的，顶级的' }],
+      examples: [], forms: {}, isPhrase: true
+    },
+    "don't": {
+      text: "don't", kind: 'word', source: 'youdao',
+      translation: '', phoneticText: "don't",
+      usphone: 'doʊnt', ukphone: 'dəʊnt', phonetic: 'dəʊnt',
+      defs: [{ pos: '', text: 'do not 的缩写：不要，不' }],
+      examples: [], forms: {}, isPhrase: false
+    },
+    h2o: {
+      text: 'H2O', kind: 'word', source: 'youdao',
+      translation: '', phoneticText: 'H2O',
+      usphone: '', ukphone: '', phonetic: '',
+      defs: [{ pos: 'n.', text: '水（化学式）' }],
+      examples: [], forms: {}, isPhrase: false
+    },
+    covid: {
+      text: 'COVID', kind: 'word', source: 'youdao',
+      translation: '', phoneticText: 'COVID',
+      usphone: '', ukphone: '', phonetic: '',
+      defs: [{ pos: 'n.', text: '新型冠状病毒肺炎' }],
+      examples: [], forms: {}, isPhrase: false
+    },
+    v2: {
+      text: 'v2', kind: 'word', source: 'youdao',
+      translation: '', phoneticText: 'v2',
+      usphone: '', ukphone: '', phonetic: '',
+      defs: [{ pos: '', text: '第二版，版本 2' }],
+      examples: [], forms: {}, isPhrase: false
+    },
+    e: {
+      text: 'e', kind: 'word', source: 'youdao',
+      translation: '', phoneticText: 'e',
+      usphone: '', ukphone: '', phonetic: '',
+      defs: [{ pos: '', text: '字母 E；电子（electronic 的缩写）' }],
+      examples: [], forms: {}, isPhrase: false
+    }
+  };
+
+  const SENTENCE = (src) => ({
+    text: src, kind: 'sentence', source: 'youdao',
+    translation: '人工智能正在改变我们的工作方式。',
+    defs: [{ pos: '', text: '人工智能正在改变我们的工作方式。' }],
+    phoneticText: '', usphone: '', ukphone: '', phonetic: '',
+    examples: [], forms: {}, isPhrase: false
+  });
+
+  const store = {
+    config: {
+      enabled: true, trigger: 'hover', delay: 120, hideDelay: 220, mode: 'word',
+      minLen: 2, maxLen: 48, doubleClickSentence: true, showPhonetic: true,
+      showExamples: true, autoSpeak: false, theme: 'auto', size: 'md', offset: 14,
+      blacklist: []
+    }
+  };
+
+  const listeners = { message: [], storage: [] };
+
+  // 供 CDP 测试脚本触发 storage.onChanged
+  window.__htFireStorage = (cfg) => {
+    Object.assign(store.config, cfg || {});
+    listeners.storage.forEach((f) => f({ config: { newValue: store.config } }, 'local'));
+  };
+  window.__htStore = store;
+
+  window.chrome = {
+    runtime: {
+      lastError: null,
+      sendMessage(msg, cb) {
+        const reply = (obj) => setTimeout(() => cb && cb(obj), 260);
+        if (msg.type === 'config:get') return reply({ config: store.config });
+        if (msg.type === 'config:set') {
+          Object.assign(store.config, msg.patch || {});
+          return reply({ config: store.config });
+        }
+        if (msg.type === 'lookup') {
+          const key = String(msg.text || '').toLowerCase();
+          if (msg.kind === 'sentence') return reply(SENTENCE(msg.text));
+          const hit = FAKE[key];
+          if (!hit) return reply({ error: 'not found' });
+          return reply(Object.assign({}, hit));
+        }
+        return reply({});
+      },
+      onMessage: { addListener: (f) => listeners.message.push(f) },
+    },
+    storage: {
+      local: {
+        get: (k, cb) => cb && cb({ config: store.config }),
+        set: (o, cb) => { Object.assign(store.config, o.config || {}); cb && cb(); },
+      },
+      onChanged: { addListener: (f) => listeners.storage.push(f) },
+    },
+  };
+})();
+</script>
+
+<script src="/content/word.js"></script>
+<script src="/content/content.js"></script>
+<script>
+  // ------------------------------------------------------- 调试面板
+  const dbg = document.createElement('pre');
+  dbg.id = 'dbg';
+  dbg.style.cssText = 'position:fixed;right:8px;bottom:8px;width:360px;max-height:300px;overflow:auto;' +
+    'background:#111;color:#0f0;font:11px/1.5 monospace;padding:8px;border-radius:8px;z-index:99999;opacity:.93';
+  document.body.appendChild(dbg);
+  const lines = [];
+  function log(s) {
+    lines.push(s);
+    if (lines.length > 22) lines.shift();
+    dbg.textContent = lines.join('\n');
+  }
+  window.__dbg = log;
+
+  window.addEventListener('error', (e) => log('ERR ' + e.message));
+  window.addEventListener('unhandledrejection', (e) => log('REJ ' + e.reason));
+  window.addEventListener('pointermove', (e) => {
+    log('move ' + Math.round(e.clientX) + ',' + Math.round(e.clientY));
+  }, { passive: true });
+
+  window.addEventListener('load', () => {
+    log('booted=' + (window.__HT_BOOTED__ ? 1 : 0) + ' word=' + (window.__HT_WORD ? 1 : 0));
+    log('chrome.runtime=' + (window.chrome && window.chrome.runtime && window.chrome.runtime.sendMessage ? 1 : 0));
+  });
+</script>
+</body>
+</html>

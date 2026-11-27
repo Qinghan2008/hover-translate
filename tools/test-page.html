@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hover Translate 测试页</title>
+<style>
+  body { font: 16px/1.7 Georgia, serif; max-width: 760px; margin: 40px auto; padding: 0 20px; color: #222; }
+  h1 { font-size: 26px; }
+  code { background: #f0f0f0; padding: 1px 5px; border-radius: 4px; font-size: 0.9em; }
+  .note { color: #777; font-size: 14px; border-left: 3px solid #ddd; padding-left: 12px; }
+  .box { padding: 14px; background: #fafafa; border-radius: 8px; margin: 16px 0; }
+  textarea { width: 100%; height: 60px; }
+  table { border-collapse: collapse; }
+  td, th { border: 1px solid #ddd; padding: 6px 10px; text-align: left; }
+</style>
+</head>
+<body>
+
+<h1>Hover Translate — manual test page</h1>
+
+<p class="note">把鼠标停在任何英文单词上，应当立刻弹出中文释义。这是自动化测试汇总页。</p>
+
+<h2>1. 普通单词</h2>
+<p>The scientist made a serendipitous discovery while studying ubiquitous patterns in nature.</p>
+
+<h2>2. 被标签切碎的词</h2>
+<p>
+  This word is <b>hel</b>lo and this one is <em>dis</em><em>able</em>, both split across tags.<br>
+  A <strong>beauti</strong><em>ful</em> combination of <span>sp</span><span>li</span><span>t</span> fragments.
+</p>
+
+<h2>3. 标点与符号</h2>
+<p>
+  Well-known examples: state-of-the-art, don't, "quoted", (parenthesized), [bracketed], H2O, COVID-19, v2.0, e-mail.
+</p>
+
+<h2>4. 词组与短语</h2>
+<p>
+  We need to take into account the fact that running out of time is a real risk.
+  The committee will look forward to your feedback.
+</p>
+
+<h2>5. 代码块（不应取词或应正常取词）</h2>
+<div class="box">
+  <code>const value = compute(data);</code><br>
+  <code>function translate(text) { return text; }</code>
+</div>
+
+<h2>6. 表格</h2>
+<table>
+  <tr><th>Term</th><th>Meaning</th></tr>
+  <tr><td>ephemeral</td><td>lasting for a very short time</td></tr>
+  <tr><td>meticulous</td><td>showing great attention to detail</td></tr>
+  <tr><td>resilient</td><td>able to recover quickly</td></tr>
+</table>
+
+<h2>7. 列表</h2>
+<ul>
+  <li>The first item is <mark>highlighted</mark> for testing.</li>
+  <li>Second item contains <a href="#">a hyperlink word</a> inside.</li>
+  <li>Third item has <sup>superscript</sup> and <sub>subscript</sub>.</li>
+</ul>
+
+<h2>8. 输入框（不应弹窗）</h2>
+<textarea placeholder="Typing here should not trigger the popup">The quick brown fox jumps over the lazy dog.</textarea>
+<p contenteditable="true">This contenteditable paragraph should not trigger a popup either.</p>
+
+<h2>9. 整句翻译</h2>
+<p class="sentence-target">
+  Artificial intelligence is fundamentally transforming the way we work and live.
+  Organizations that adapt quickly will thrive in this new environment.
+  Those that resist change may find themselves struggling to remain relevant.
+</p>
+
+<p>双击上面任意段落中的一句话，应当弹出整句翻译。</p>
+
+<h2>10. 深色模式</h2>
+<p>如果系统是深色模式，弹窗应当自动变成深色底。</p>
+
+<script>
+  // 记录点击位置，方便手工核对坐标
+  document.addEventListener('click', (e) => {
+    console.log('[test-page] click', e.clientX, e.clientY, e.target.tagName);
+  });
+</script>
+</body>
+</html>
