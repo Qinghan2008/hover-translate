@@ -556,7 +556,11 @@ function renderPrompt(tpl, word, sentence) {
 async function aiExplain(word, sentence, cfg, signal) {
   if (!cfg.aiEnabled) throw new Error('未启用 AI 讲词');
   const endpoint = String(cfg.aiEndpoint || '').trim();
-  if (!/^https:\/\/\S+$/i.test(endpoint)) throw new Error('接口地址要以 https:// 开头');
+  // 本地回环地址（如 Ollama http://localhost:11434）允许 http，其余仍要求 https
+  const isLocalHttp = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/\S*)?$/i.test(endpoint);
+  if (!isLocalHttp && !/^https:\/\/\S+$/i.test(endpoint)) {
+    throw new Error('接口地址要以 https:// 开头（本地地址允许 http://）');
+  }
   const key = String(cfg.aiKey || '').trim();
   if (!key) throw new Error('未填写 API Key');
   const model = String(cfg.aiModel || '').trim();
