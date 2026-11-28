@@ -94,7 +94,7 @@ kbd {
 .dash { color: var(--muted); }
 
 /* ---------------- 控件 ---------------- */
-select, input[type="number"], textarea {
+select, input[type="number"], input[type="text"], input[type="password"], textarea {
   font: inherit; font-size: 13px;
   color: var(--fg); background: var(--soft);
   border: 1px solid var(--line); border-radius: 8px;
@@ -106,6 +106,9 @@ select {
   background-repeat: no-repeat; background-position: right 10px center;
 }
 input[type="number"] { width: 62px; text-align: center; }
+input[type="text"], input[type="password"] {
+  width: 100%; max-width: 440px; margin-top: 9px;
+}
 textarea {
   width: 100%; margin-top: 9px; resize: vertical;
   font-family: "SF Mono", "Cascadia Mono", Consolas, monospace;
@@ -156,6 +159,13 @@ output {
 .btn.primary:hover { filter: brightness(1.08); }
 .btn.danger { color: #c4453c; }
 @media (prefers-color-scheme: dark) { .btn.danger { color: #ff8078; } }
+
+.link {
+  font: inherit; font-size: 12px;
+  background: none; border: 0; padding: 0;
+  color: var(--accent); cursor: pointer;
+}
+.link:hover { text-decoration: underline; }
 
 .row-actions { display: flex; gap: 8px; margin-top: 10px; }
 

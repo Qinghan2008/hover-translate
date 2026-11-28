@@ -22,6 +22,7 @@
   const FALLBACK_CONFIG = {
     enabled: true,
     trigger: 'hover',
+    hoverModifier: 'none',
     delay: 180,
     hideDelay: 220,
     mode: 'word',
@@ -30,6 +31,9 @@
     doubleClickSentence: true,
     showPhonetic: true,
     showExamples: true,
+    showEnDefs: true,
+    showSynonyms: true,
+    aiEnabled: false,
     autoSpeak: false,
     theme: 'auto',
     size: 'md',
@@ -67,13 +71,23 @@
   let hideTimer = 0;
   let currentToken = '';
   let currentRequestId = 0;
+  let lastSentence = '';    // 悬停点所在的整句，给 AI 讲词当语境
   let popup = null;         // { host, shadow, box, ... } 懒创建
   let visible = false;
   let suppressUntil = 0;    // 关闭后短暂抑制，避免自己盖住自己
   let pointerInsidePopup = false;
 
   const isMac = /^Mac/i.test(navigator.platform || '');
-  const MOD = isMac ? '⌘' : 'Ctrl';
+
+  /** 悬停时是否按住了要求的修饰键。Mac 上 Ctrl 用 ⌘ 代替，避免和右键冲突 */
+  function modifierHeld(e) {
+    switch (config.hoverModifier) {
+      case 'alt': return !!e.altKey;
+      case 'shift': return !!e.shiftKey;
+      case 'ctrl': return isMac ? !!e.metaKey : !!e.ctrlKey;
+      default: return true;   // 'none' 或未知值：不要求修饰键
+    }
+  }
 
   // ---------------------------------------------------------------- 弹窗 DOM
 
@@ -143,6 +157,8 @@
     .ht-ex b { font-weight: 650; color: #101014; }
     .ht-ex i { display: block; font-style: normal; color: #82828e; font-size: 0.94em; }
 
+    .ht-syn { margin-top: 6px; font-size: 0.85em; color: #82828e; }
+
     .ht-foot {
       margin-top: 9px; display: flex; align-items: center; gap: 8px;
       font-size: 0.72em; color: #a0a0ab;
@@ -154,6 +170,12 @@
       padding: 2px 7px; cursor: pointer; line-height: 1.5;
     }
     .ht-btn:hover { background: rgba(0, 0, 0, 0.085); color: #2b2b33; }
+    .ht-btn.on { color: #2f6fed; font-weight: 600; }
+
+    .ht-ai { display: block; }
+    .ht-ai-text { white-space: pre-wrap; color: #26262e; font-size: 0.95em; }
+    .ht-ai-text.ht-thinking { color: #8b8b97; }
+    .ht-ai-err { margin-top: 4px; color: #b3413a; font-size: 0.9em; }
 
     .ht-loading { display: flex; align-items: center; gap: 7px; color: #8b8b97; }
     .ht-dot {
@@ -184,9 +206,14 @@
     .ht-box[data-theme="dark"] .ht-ex { color: #cfcfd8; }
     .ht-box[data-theme="dark"] .ht-ex b { color: #fff; }
     .ht-box[data-theme="dark"] .ht-ex i { color: #98989f; }
+    .ht-box[data-theme="dark"] .ht-syn { color: #98989f; }
     .ht-box[data-theme="dark"] .ht-foot { color: #82828d; }
     .ht-box[data-theme="dark"] .ht-btn { background: rgba(255,255,255,0.09); color: #b8b8c3; }
     .ht-box[data-theme="dark"] .ht-btn:hover { background: rgba(255,255,255,0.15); color: #fff; }
+    .ht-box[data-theme="dark"] .ht-btn.on { color: #6f9bff; }
+    .ht-box[data-theme="dark"] .ht-ai-text { color: #dcdce3; }
+    .ht-box[data-theme="dark"] .ht-ai-text.ht-thinking { color: #84848f; }
+    .ht-box[data-theme="dark"] .ht-ai-err { color: #ff8078; }
     .ht-box[data-theme="dark"] .ht-err { color: #ff8078; }
 
     @media (prefers-reduced-motion: reduce) {
@@ -341,11 +368,50 @@
       box.appendChild(sub);
     }
 
+    // ---- 英英释义 / 近义词（Free Dictionary API，并行补充）
+    if (config.showEnDefs && !isSentence && Array.isArray(data.endef) && data.endef.length) {
+      const sub = el('div', 'ht-sub');
+      sub.appendChild(el('div', 'ht-label', '英英'));
+      for (const d of data.endef.slice(0, 3)) {
+        const row = el('div', 'ht-def');
+        if (d.pos) row.appendChild(el('span', 'ht-pos', d.pos));
+        row.appendChild(el('span', 'ht-txt', d.text || ''));
+        sub.appendChild(row);
+      }
+      if (config.showSynonyms && Array.isArray(data.syns) && data.syns.length) {
+        sub.appendChild(el('div', 'ht-syn', '近义词: ' + data.syns.slice(0, 6).join(', ')));
+      }
+      box.appendChild(sub);
+    }
+
     // ---- 页脚
     const foot = el('div', 'ht-foot');
     foot.appendChild(el('span', null, data.source || ''));
     foot.appendChild(el('span', 'ht-sp'));
 
+    if (!isSentence) {
+      const favBtn = el('button', 'ht-btn', '收藏');
+      const wKey = String(data.text || '').toLowerCase();
+      try {
+        chrome.storage.local.get('vocab').then((o) => {
+          const vocab = Array.isArray(o && o.vocab) ? o.vocab : [];
+          if (vocab.some((x) => x && x.w === wKey)) markFav(favBtn, true);
+        }).catch(() => { /* ignore */ });
+      } catch (_) { /* ignore */ }
+      favBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        markFav(favBtn, await toggleFavorite(data));
+      });
+      foot.appendChild(favBtn);
+    }
+    if (config.aiEnabled && !isSentence) {
+      const aiBtn = el('button', 'ht-btn', 'AI 讲词');
+      aiBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        aiAsk(data);
+      });
+      foot.appendChild(aiBtn);
+    }
     if (data.phoneticText) {
       const btn = el('button', 'ht-btn', '朗读');
       btn.addEventListener('click', (e) => {
@@ -363,6 +429,92 @@
     box.appendChild(foot);
 
     position(box);
+  }
+
+  // ------------------------------------------------------ 收藏 / AI 讲词
+
+  function sendBg(msg) {
+    return new Promise((resolve, reject) => {
+      try {
+        chrome.runtime.sendMessage(msg, (resp) => {
+          if (chrome.runtime.lastError) {
+            reject(new Error(chrome.runtime.lastError.message || '扩展上下文失效'));
+            return;
+          }
+          if (resp && resp.error) {
+            reject(new Error(resp.error));
+            return;
+          }
+          resolve(resp || {});
+        });
+      } catch (e) {
+        reject(e);
+      }
+    });
+  }
+
+  function markFav(btn, on) {
+    btn.textContent = on ? '已收藏' : '收藏';
+    btn.classList.toggle('on', !!on);
+  }
+
+  async function toggleFavorite(data) {
+    const entry = {
+      word: data.text,
+      phon: pickPhonetic(data),
+      defs: (Array.isArray(data.defs) ? data.defs : []).map((d) => ({ pos: d.pos, text: d.text })),
+      ex: (Array.isArray(data.examples) && data.examples[0]) || null,
+      ctx: lastSentence,
+      src: data.source || '',
+    };
+    try {
+      const resp = await sendBg({ type: 'vocab:toggle', entry });
+      return !!resp.saved;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function aiBlock(box) {
+    let ai = box.querySelector('.ht-ai');
+    if (!ai) {
+      ai = el('div', 'ht-sub ht-ai');
+      ai.appendChild(el('div', 'ht-label', 'AI 讲词'));
+      ai.appendChild(el('p', 'ht-ai-text'));
+      const foot = box.querySelector('.ht-foot');
+      box.insertBefore(ai, foot);
+    }
+    return ai;
+  }
+
+  async function aiAsk(data) {
+    const box = popup && popup.box;
+    if (!box) return;
+    const ai = aiBlock(box);
+    const p = ai.querySelector('.ht-ai-text');
+    const oldErr = ai.querySelector('.ht-ai-err');
+    if (oldErr) oldErr.remove();
+    p.hidden = false;
+    p.textContent = '正在让 AI 读这句话里的这个词…';
+    p.classList.add('ht-thinking');
+    scheduleHide(Math.max(15000, config.hideDelay * 4));
+    try {
+      const resp = await sendBg({
+        type: 'ai:explain',
+        word: data.text,
+        sentence: lastSentence,
+      });
+      p.classList.remove('ht-thinking');
+      p.textContent = (resp && resp.text) || 'AI 没有返回内容';
+      scheduleHide(Math.max(6000, config.hideDelay * 8));
+    } catch (e) {
+      p.classList.remove('ht-thinking');
+      p.hidden = true;
+      const err = el('div', 'ht-ai-err',
+        'AI 讲词失败：' + ((e && e.message) || '未知错误'));
+      ai.appendChild(err);
+      scheduleHide(Math.max(3000, config.hideDelay * 4));
+    }
   }
 
   function pickPhonetic(data) {
@@ -466,6 +618,8 @@
 
   function request(text, kind) {
     const reqId = ++currentRequestId;
+    // 弹窗还没盖上去之前先把语境句子抓出来（AI 讲词用）
+    lastSentence = (lastX >= 0 && lastY >= 0) ? (WORD.sentenceAt(lastX, lastY, 480) || '') : '';
     const p = buildPopup();
     currentToken = text;
 
@@ -599,6 +753,13 @@
     }
 
     if (config.trigger !== 'hover') return;
+
+    // 修饰键模式：没按住就当普通移动，取消排队中的弹窗并收起已有的
+    if (!modifierHeld(e)) {
+      if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = 0; }
+      if (visible) scheduleHide(config.hideDelay);
+      return;
+    }
 
     // 只在「正在拖拽选中」时不弹；单纯存在一段旧选区（比如刚双击过）不能挡住后续取词
     if (dragging) {

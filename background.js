@@ -1,10 +1,11 @@
 /**
- * 瞬时划词翻译 — 后台 Service Worker
+ * 瞬时划词翻译 — 后台 Service Worker / Event Page
  *
  * 职责：
  *   1. 读写配置
- *   2. 按「有道 → MyMemory → 必应」顺序取词/取句，结果进 LRU 缓存
- *   3. 相同请求 single-flight，绝不并发重复打
+ *   2. 按用户首选引擎排序取词/取句，失败自动降级，结果进 LRU 缓存
+ *   3. 单词查询时并行拉一份英英释义（Free Dictionary API）作补充
+ *   4. 相同请求 single-flight，绝不并发重复打
  *
  * 设计原则：一次只翻一个词，绝不做整页翻译，所以永远不会卡住页面。
  */
@@ -12,6 +13,7 @@
 const DEFAULT_CONFIG = {
   enabled: true,
   trigger: 'hover',          // hover | selection
+  hoverModifier: 'none',     // none | alt | ctrl | shift（悬停时需按住的修饰键）
   delay: 180,
   hideDelay: 220,
   mode: 'word',
@@ -20,6 +22,14 @@ const DEFAULT_CONFIG = {
   doubleClickSentence: true,
   showPhonetic: true,
   showExamples: true,
+  showEnDefs: true,          // 英英释义（Free Dictionary API）
+  showSynonyms: true,        // 英英里的近义词
+  prefer: 'youdao',          // youdao | mymemory | bing（首选引擎，失败自动降级）
+  aiEnabled: false,          // AI 语境讲词（用户自带 OpenAI 兼容接口）
+  aiEndpoint: '',            // 完整的 chat/completions 地址
+  aiKey: '',
+  aiModel: '',
+  aiPrompt: '',              // 空 = 内置模板；支持 {word} {sentence} 占位符
   autoSpeak: false,
   theme: 'auto',             // auto | light | dark
   size: 'md',                // sm | md | lg
@@ -378,6 +388,80 @@ async function fromBing(text, signal) {
   return null;
 }
 
+/* ------------------------------- Free Dictionary API（英英释义 / 近义词） */
+
+const EN_POS = {
+  noun: 'n.',
+  verb: 'v.',
+  adjective: 'adj.',
+  adverb: 'adv.',
+  pronoun: 'pron.',
+  preposition: 'prep.',
+  conjunction: 'conj.',
+  interjection: 'interj.',
+  exclamation: 'excl.',
+  numeral: 'num.',
+};
+
+function toEnPos(s) {
+  const k = String(s || '').toLowerCase();
+  return EN_POS[k] || (k ? k + '.' : '');
+}
+
+/**
+ * 只查英文单词，返回 { phonetic, endef, syns }：
+ *   endef — [{ pos, text, ex }] 英英释义
+ *   syns  — 近义词
+ * 与中文主链并行请求，主链全挂时还能单独兜底。
+ */
+async function fromFreeDict(text, signal) {
+  if (HAS_CJK.test(text) || /\s/.test(text.trim())) return null;
+  const url = 'https://api.dictionaryapi.dev/api/v2/entries/en/' +
+    encodeURIComponent(text.toLowerCase());
+  const data = await fetchJSON(url, signal);
+  if (!Array.isArray(data) || !data.length) return null;
+
+  const endef = [];
+  const syns = [];
+  let phonetic = '';
+
+  for (const entry of data) {
+    if (!entry || !Array.isArray(entry.meanings)) continue;
+    if (!phonetic && typeof entry.phonetic === 'string') {
+      phonetic = entry.phonetic.replace(/^\/|\/$/g, '');
+    }
+    for (const m of entry.meanings) {
+      if (endef.length >= 4) break;
+      const def = m && Array.isArray(m.definitions) && m.definitions[0];
+      if (!def || !def.definition) continue;
+      endef.push({
+        pos: toEnPos(m.partOfSpeech),
+        text: stripTags(def.definition),
+        ex: stripTags(def.example || ''),
+      });
+      if (Array.isArray(m.synonyms)) {
+        for (const s of m.synonyms) {
+          if (typeof s === 'string' && s && !syns.includes(s) && syns.length < 8) {
+            syns.push(s);
+          }
+        }
+      }
+    }
+    if (!phonetic && Array.isArray(entry.phonetics)) {
+      for (const p of entry.phonetics) {
+        if (p && typeof p.text === 'string' && p.text) {
+          phonetic = p.text.replace(/^\/|\/$/g, '');
+          break;
+        }
+      }
+    }
+    if (endef.length >= 4) break;
+  }
+
+  if (!endef.length) return null;
+  return { phonetic, endef, syns };
+}
+
 /* ---------------------------------------------------------------- 查询入口 */
 
 function detectKind(text) {
@@ -389,6 +473,156 @@ function detectKind(text) {
   if (words.length > 5) return 'sentence';
   return 'word';
 }
+
+/* ------------------------------------- 生词本 / 查词历史（chrome.storage.local） */
+
+const VOCAB_MAX = 2000;
+const HISTORY_MAX = 500;
+
+async function loadArr(key) {
+  const o = await chrome.storage.local.get(key);
+  const v = o[key];
+  return Array.isArray(v) ? v : [];
+}
+
+/** 收藏 / 取消收藏，返回最新状态 */
+async function toggleVocab(entry) {
+  const vocab = await loadArr('vocab');
+  const w = String((entry && entry.word) || '').trim().toLowerCase();
+  if (!w) return false;
+  const i = vocab.findIndex((e) => e && e.w === w);
+  let saved;
+  if (i >= 0) {
+    vocab.splice(i, 1);
+    saved = false;
+  } else {
+    vocab.unshift({
+      w,
+      word: String(entry.word).trim(),
+      phon: String(entry.phon || ''),
+      defs: Array.isArray(entry.defs) ? entry.defs.slice(0, 2) : [],
+      ex: entry.ex || null,
+      ctx: String(entry.ctx || ''),
+      src: String(entry.src || ''),
+      t: Date.now(),
+      n: 1,
+    });
+    if (vocab.length > VOCAB_MAX) vocab.length = VOCAB_MAX;
+    saved = true;
+  }
+  await chrome.storage.local.set({ vocab });
+  return saved;
+}
+
+/** 查过的词如果在生词本里，顺手把查询次数 +1 */
+async function bumpVocabCount(text) {
+  const w = String(text || '').trim().toLowerCase();
+  if (!w) return;
+  const vocab = await loadArr('vocab');
+  const e = vocab.find((x) => x && x.w === w);
+  if (!e) return;
+  e.n = (e.n || 1) + 1;
+  await chrome.storage.local.set({ vocab });
+}
+
+async function addHistory(text, kind) {
+  const w = String(text || '').trim().toLowerCase();
+  if (!w) return;
+  const history = await loadArr('history');
+  history.unshift({ w, k: kind === 'sentence' ? 's' : 'w', t: Date.now() });
+  if (history.length > HISTORY_MAX) history.length = HISTORY_MAX;
+  await chrome.storage.local.set({ history });
+}
+
+/* ------------------------------------------- AI 语境讲词（OpenAI 兼容接口） */
+
+const AI_TIMEOUT = 30000;
+
+const AI_SYSTEM =
+  '你是严谨的英语词典与语言学习助手，用中文回答，回答尽量简短，直接给结论。';
+
+const AI_DEFAULT_PROMPT =
+  '请用中文解释单词「{word}」在下面句子里的含义：' +
+  '先给最贴切的中文释义（一句话），再用 1-2 句说明为什么在这个语境里取这个义项，' +
+  '如有常见搭配顺带给出。总共不超过 120 字，不要寒暄，直接输出解释。\n' +
+  '所在句子：{sentence}';
+
+/** 把模板里的 {word} / {sentence} 换成实际内容 */
+function renderPrompt(tpl, word, sentence) {
+  const t = String(tpl || '').trim() || AI_DEFAULT_PROMPT;
+  return t.replaceAll('{word}', String(word || '')).replaceAll('{sentence}', String(sentence || ''));
+}
+
+async function aiExplain(word, sentence, cfg, signal) {
+  if (!cfg.aiEnabled) throw new Error('未启用 AI 讲词');
+  const endpoint = String(cfg.aiEndpoint || '').trim();
+  if (!/^https:\/\/\S+$/i.test(endpoint)) throw new Error('接口地址要以 https:// 开头');
+  const key = String(cfg.aiKey || '').trim();
+  if (!key) throw new Error('未填写 API Key');
+  const model = String(cfg.aiModel || '').trim();
+  if (!model) throw new Error('未填写模型名称');
+
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    signal,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + key,
+    },
+    body: JSON.stringify({
+      model,
+      stream: false,
+      temperature: 0.4,
+      messages: [
+        { role: 'system', content: AI_SYSTEM },
+        { role: 'user', content: renderPrompt(cfg.aiPrompt, word, sentence) },
+      ],
+    }),
+  });
+  if (!res.ok) throw new Error('HTTP ' + res.status + '（检查接口地址 / Key / 模型名）');
+
+  const data = await res.json();
+  const out = data && data.choices && data.choices[0] &&
+    data.choices[0].message && data.choices[0].message.content;
+  let text = '';
+  if (typeof out === 'string') text = out;
+  else if (Array.isArray(out)) {
+    text = out.map((p) => (typeof p === 'string' ? p : (p && p.text) || '')).join('');
+  }
+  text = stripTags(text).trim();
+  if (!text) throw new Error('AI 没有返回内容');
+  if (!/[\u3400-\u9fff]/.test(text)) throw new Error('AI 返回内容异常（没有中文）');
+  return text.slice(0, 800);
+}
+
+/* ------------------------------------------------------- 查询链（可调优先级） */
+
+// 每个源可对应多个函数：单词链里 youdao 后面始终跟 youdaoSentence
+//（词组查词典常常没有，但双语例句库里能命中，这是原有的兜底关系）
+const WORD_FNS = {
+  youdao: [fromYoudao, fromYoudaoSentence],
+  mymemory: [fromMyMemory],
+  bing: [fromBing],
+};
+const SENTENCE_FNS = {
+  youdao: [fromYoudaoSentence],
+  mymemory: [fromMyMemory],
+  bing: [fromBing],
+};
+const BASE_ORDER = ['youdao', 'mymemory', 'bing'];
+
+/** 首选引擎排最前，其余按固定兜底顺序 */
+function chainIds(kind, prefer) {
+  const head = BASE_ORDER.includes(prefer) ? prefer : 'youdao';
+  return [head, ...BASE_ORDER.filter((s) => s !== head)];
+}
+
+function chainOf(kind, prefer) {
+  const table = kind === 'sentence' ? SENTENCE_FNS : WORD_FNS;
+  return chainIds(kind, prefer).flatMap((id) => table[id]);
+}
+
+const sleep = (ms) => new Promise((res) => setTimeout(() => res(null), ms));
 
 async function translate(text, kindHint) {
   const body = String(text || '').trim().slice(0, 400);
@@ -404,17 +638,22 @@ async function translate(text, kindHint) {
   if (inflight.has(key)) return inflight.get(key);
 
   const job = (async () => {
-    const chain = kind === 'sentence'
-      ? [fromYoudaoSentence, fromMyMemory, fromBing]
-      : [fromYoudao, fromYoudaoSentence, fromMyMemory, fromBing];
+    const cfg = await getConfig();
+    const chain = chainOf(kind, cfg.prefer);
+
+    // 英英释义与主链并行；主链出结果后若它还没回来，最多再等 1.2s
+    const free = (cfg.showEnDefs && kind === 'word')
+      ? withTimeout((s) => fromFreeDict(body, s), 4500).catch(() => null)
+      : Promise.resolve(null);
 
     let lastErr = null;
+    let found = null;
     for (const fn of chain) {
       try {
         const r = await withTimeout((s) => fn(body, s), HARD_TIMEOUT);
         if (r && (r.defs && r.defs.length || r.translation)) {
-          cacheSet(key, r);
-          return r;
+          found = r;
+          break;
         }
       } catch (e) {
         const msg = String((e && e.message) || e);
@@ -422,6 +661,46 @@ async function translate(text, kindHint) {
         else lastErr = 'timeout';
       }
     }
+
+    const endefData = await Promise.race([free, sleep(1200)]);
+
+    if (found) {
+      if (endefData) {
+        found.endef = endefData.endef;
+        found.syns = endefData.syns;
+      }
+      cacheSet(key, found);
+      // 查词历史 + 生词本计数；写失败不影响返回结果
+      try { await addHistory(body, kind); } catch (_) { /* ignore */ }
+      try { await bumpVocabCount(body); } catch (_) { /* ignore */ }
+      return found;
+    }
+
+    // 主链全挂但英英释义有货：单独用英英兜底，好歹有释义可看
+    if (endefData) {
+      const r = {
+        text: body,
+        kind: 'word',
+        source: 'freedict',
+        translation: '',
+        defs: endefData.endef.map((d) => ({ pos: d.pos, text: d.text })),
+        phoneticText: body,
+        usphone: endefData.phonetic,
+        ukphone: '',
+        phonetic: endefData.phonetic,
+        examples: endefData.endef
+          .filter((d) => d.ex)
+          .slice(0, 2)
+          .map((d) => ({ en: d.ex, zh: '' })),
+        forms: {},
+        isPhrase: false,
+        endef: endefData.endef,
+        syns: endefData.syns,
+      };
+      cacheSet(key, r);
+      return r;
+    }
+
     return { error: lastErr || 'not found' };
   })();
 
@@ -470,6 +749,33 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     cache.clear();
     sendResponse({ ok: true });
     return;
+  }
+
+  if (msg.type === 'vocab:toggle') {
+    toggleVocab(msg.entry)
+      .then((saved) => sendResponse({ saved }))
+      .catch((e) => sendResponse({ error: String((e && e.message) || e) }));
+    return true;
+  }
+
+  if (msg.type === 'ai:explain' || msg.type === 'ai:test') {
+    (async () => {
+      const cfg = await getConfig();
+      const word = msg.type === 'ai:test'
+        ? 'serendipity'
+        : String(msg.word || '').trim().slice(0, 64);
+      const sentence = String(msg.sentence || '').trim().slice(0, 480);
+      if (!word) throw new Error('没有单词');
+      const text = await withTimeout(
+        (s) => aiExplain(word, sentence || 'A happy serendipity brought them together.', cfg, s),
+        AI_TIMEOUT
+      );
+      sendResponse(msg.type === 'ai:test' ? { ok: true, text: text.slice(0, 120) } : { text });
+    })().catch((e) => {
+      const m = String((e && e.message) || e);
+      sendResponse(msg.type === 'ai:test' ? { ok: false, error: m } : { error: m });
+    });
+    return true;
   }
 });
 

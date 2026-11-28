@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "瞬时划词翻译 · Hover Translate",
-  "version": "1.0.0",
-  "description": "鼠标悬停即出释义，只取当前一个词、不做全页翻译，秒开且几乎不占用网页进程。",
+  "version": "2.1.0",
+  "description": "鼠标悬停即出释义，只取当前一个词、不做全页翻译，秒开且几乎不占用网页进程。中英释义 + 英英释义 + 生词本 + AI 讲词。",
   "minimum_chrome_version": "102",
   "icons": {
     "16": "icons/icon16.png",
@@ -11,10 +11,12 @@
     "128": "icons/icon128.png"
   },
   "permissions": ["storage", "activeTab"],
+  "optional_host_permissions": ["https://*/*"],
   "host_permissions": [
     "https://dict.youdao.com/*",
     "https://api.mymemory.translated.net/*",
-    "https://cn.bing.com/*"
+    "https://cn.bing.com/*",
+    "https://api.dictionaryapi.dev/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -24,7 +26,7 @@
       "matches": ["http://*/*", "https://*/*"],
       "js": ["content/word.js", "content/content.js"],
       "run_at": "document_idle",
-      "all_frames": false
+      "all_frames": true
     }
   ],
   "action": {

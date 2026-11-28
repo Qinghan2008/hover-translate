@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>生词本 · 瞬时划词翻译</title>
+  <link rel="stylesheet" href="book.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="head">
+      <div class="brand">
+        <span class="logo">译</span>
+        <div>
+          <h1>生词本</h1>
+          <p class="sub">悬停查词时点弹窗里的「收藏」，单词就到这里来。</p>
+        </div>
+      </div>
+      <nav class="tabs">
+        <button id="tabVocab" class="tab on">生词本 <span id="vocabCount" class="cnt"></span></button>
+        <button id="tabHistory" class="tab">查词历史 <span id="historyCount" class="cnt"></span></button>
+      </nav>
+    </header>
+
+    <div class="toolbar">
+      <input type="search" id="search" placeholder="搜索单词或释义…" spellcheck="false">
+      <div class="actions" id="vocabActions">
+        <button class="btn" id="exportCsv" title="Excel / 表格软件可直接打开">导出 CSV</button>
+        <button class="btn" id="exportAnki" title="Anki → 文件 → 导入，勾选「允许 HTML」">导出 Anki 文件</button>
+        <button class="btn danger" id="clearVocab">清空生词本</button>
+      </div>
+      <div class="actions" id="historyActions" hidden>
+        <button class="btn danger" id="clearHistory">清空历史</button>
+      </div>
+    </div>
+
+    <main id="list" class="list"></main>
+
+    <footer class="foot">
+      <span>数据只存在这台浏览器里（chrome.storage.local），不上传任何服务器。</span>
+      <span class="sp"></span>
+      <span class="ver">v2.1.0</span>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="export.js"></script>
+  <script src="book.js"></script>
+</body>
+</html>

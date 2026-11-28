@@ -3,6 +3,7 @@
 const DEFAULTS = {
   enabled: true,
   trigger: 'hover',
+  hoverModifier: 'none',
   delay: 180,
   hideDelay: 220,
   mode: 'word',
@@ -11,6 +12,9 @@ const DEFAULTS = {
   doubleClickSentence: true,
   showPhonetic: true,
   showExamples: true,
+  showEnDefs: true,
+  showSynonyms: true,
+  prefer: 'youdao',
   autoSpeak: false,
   theme: 'auto',
   size: 'md',
@@ -51,6 +55,7 @@ function paint() {
   $('status').textContent = config.enabled ? '已开启 · 悬停取词' : '已关闭';
 
   $('trigger').value = config.trigger;
+  $('hoverModifier').value = config.hoverModifier || 'none';
   $('theme').value = config.theme;
 
   $('delay').value = String(config.delay);
@@ -62,6 +67,7 @@ function paint() {
 
   $('showPhonetic').checked = !!config.showPhonetic;
   $('showExamples').checked = !!config.showExamples;
+  $('showEnDefs').checked = !!config.showEnDefs;
   $('doubleClickSentence').checked = !!config.doubleClickSentence;
 
   const blocked = isBlocked(currentHost);
@@ -79,6 +85,7 @@ function bind() {
   $('enabled').addEventListener('change', (e) => save({ enabled: e.target.checked }));
 
   $('trigger').addEventListener('change', (e) => save({ trigger: e.target.value }));
+  $('hoverModifier').addEventListener('change', (e) => save({ hoverModifier: e.target.value }));
   $('theme').addEventListener('change', (e) => save({ theme: e.target.value }));
 
   $('delay').addEventListener('input', (e) => {
@@ -92,10 +99,16 @@ function bind() {
 
   $('showPhonetic').addEventListener('change', (e) => save({ showPhonetic: e.target.checked }));
   $('showExamples').addEventListener('change', (e) => save({ showExamples: e.target.checked }));
+  $('showEnDefs').addEventListener('change', (e) => save({ showEnDefs: e.target.checked }));
   $('doubleClickSentence').addEventListener('change', (e) => save({ doubleClickSentence: e.target.checked }));
 
   $('openOptions').addEventListener('click', () => {
     chrome.runtime.openOptionsPage();
+    window.close();
+  });
+
+  $('openBook').addEventListener('click', () => {
+    chrome.tabs.create({ url: chrome.runtime.getURL('book/book.html') });
     window.close();
   });
 

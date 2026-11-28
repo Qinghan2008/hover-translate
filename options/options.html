@@ -40,6 +40,19 @@
 
       <div class="field">
         <div class="label">
+          <span>修饰键悬停</span>
+          <em>悬停时需按住所选按键才弹窗，适合「只想偶尔查词」的场景，配合黑名单可彻底告别误弹。Mac 上 Ctrl 即 ⌘。</em>
+        </div>
+        <select id="hoverModifier">
+          <option value="none">不需要（默认）</option>
+          <option value="alt">Alt + 悬停</option>
+          <option value="ctrl">Ctrl + 悬停</option>
+          <option value="shift">Shift + 悬停</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <div class="label">
           <span>悬停延迟</span>
           <em>鼠标停留多久后弹出。数值越小越快，但容易误触发；150–250ms 比较舒服。</em>
         </div>
@@ -114,6 +127,16 @@
       </div>
 
       <div class="field">
+        <div class="label"><span>英英释义</span><em>来自 Free Dictionary API，与中文释义并行加载，不影响弹窗速度。</em></div>
+        <label class="switch"><input type="checkbox" id="showEnDefs"><span class="slider"></span></label>
+      </div>
+
+      <div class="field">
+        <div class="label"><span>近义词</span><em>显示在英英释义下方，关闭英英释义时一并隐藏。</em></div>
+        <label class="switch"><input type="checkbox" id="showSynonyms"><span class="slider"></span></label>
+      </div>
+
+      <div class="field">
         <div class="label"><span>双击取整句</span><em>双击段落任意位置，翻译整个句子。</em></div>
         <label class="switch"><input type="checkbox" id="doubleClickSentence"><span class="slider"></span></label>
       </div>
@@ -133,6 +156,71 @@
           <span class="dash">—</span>
           <input type="number" id="maxLen" min="10" max="120">
         </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>词典</h2>
+
+      <div class="field">
+        <div class="label">
+          <span>首选引擎</span>
+          <em>中文释义按此引擎优先，查询失败自动降级到其余引擎。英英释义始终来自 Free Dictionary API，作为补充；主链全部失效时还会用英英释义兜底。</em>
+        </div>
+        <select id="prefer">
+          <option value="youdao">有道词典（默认）</option>
+          <option value="mymemory">MyMemory</option>
+          <option value="bing">必应翻译</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>AI 讲词</h2>
+
+      <div class="field">
+        <div class="label">
+          <span>启用 AI 讲词</span>
+          <em>弹窗出现「AI 讲词」按钮：把单词和它所在的句子发给你的 AI 接口，解释这个词在这个语境里的含义。需要自备 OpenAI 兼容接口（DeepSeek / 通义 / Kimi / Ollama 等都可以）。</em>
+        </div>
+        <label class="switch"><input type="checkbox" id="aiEnabled"><span class="slider"></span></label>
+      </div>
+
+      <div class="field col">
+        <div class="label">
+          <span>接口地址</span>
+          <em>OpenAI 兼容的 chat/completions 完整地址，例如 DeepSeek 是 <code>https://api.deepseek.com/v1/chat/completions</code>。</em>
+        </div>
+        <input type="text" id="aiEndpoint" placeholder="https://api.deepseek.com/v1/chat/completions" spellcheck="false">
+      </div>
+
+      <div class="field col">
+        <div class="label">
+          <span>API Key</span>
+          <em>只存在这台浏览器里，只发给你自己填写的接口地址。</em>
+        </div>
+        <input type="password" id="aiKey" placeholder="sk-…" spellcheck="false">
+      </div>
+
+      <div class="field col">
+        <div class="label">
+          <span>模型名称</span>
+          <em>例如 <code>deepseek-chat</code>、<code>gpt-4o-mini</code>、<code>qwen-plus</code>；本地 Ollama 填模型名即可。</em>
+        </div>
+        <input type="text" id="aiModel" placeholder="deepseek-chat" spellcheck="false">
+      </div>
+
+      <div class="field col">
+        <div class="label">
+          <span>自定义 Prompt</span>
+          <em>留空用内置模板。可用占位符：<code>{word}</code>（单词）、<code>{sentence}</code>（所在句子）。</em>
+        </div>
+        <textarea id="aiPrompt" rows="4" spellcheck="false" placeholder="留空 = 内置模板"></textarea>
+      </div>
+
+      <div class="row-actions" style="padding-bottom: 14px">
+        <button class="btn primary" id="saveAi">保存 AI 设置</button>
+        <button class="btn" id="testAi">测试连接</button>
       </div>
     </section>
 
@@ -169,8 +257,9 @@
 
     <footer class="foot">
       <span id="saved">设置会自动保存</span>
+      <button class="link" id="openBook" style="margin-left: 12px">生词本</button>
       <span class="sp"></span>
-      <span class="ver">v1.0.0</span>
+      <span class="ver">v2.1.0</span>
     </footer>
   </div>
 

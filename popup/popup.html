@@ -33,6 +33,16 @@
     </div>
 
     <div class="row">
+      <span class="k">修饰键</span>
+      <select id="hoverModifier">
+        <option value="none">不需要</option>
+        <option value="alt">Alt + 悬停</option>
+        <option value="ctrl">Ctrl + 悬停</option>
+        <option value="shift">Shift + 悬停</option>
+      </select>
+    </div>
+
+    <div class="row">
       <span class="k">悬停延迟</span>
       <div class="range">
         <input type="range" id="delay" min="0" max="600" step="20">
@@ -62,10 +72,13 @@
   <section class="toggles">
     <label class="tg"><input type="checkbox" id="showPhonetic"><span>显示音标</span></label>
     <label class="tg"><input type="checkbox" id="showExamples"><span>显示例句</span></label>
+    <label class="tg"><input type="checkbox" id="showEnDefs"><span>英英释义</span></label>
     <label class="tg"><input type="checkbox" id="doubleClickSentence"><span>双击取整句</span></label>
   </section>
 
   <footer class="foot">
+    <button id="openBook" class="link">生词本</button>
+    <span style="opacity:.4">·</span>
     <button id="openOptions" class="link">更多设置</button>
     <span class="sp"></span>
     <span class="hint" id="hostHint"></span>
