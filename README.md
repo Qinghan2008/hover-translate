@@ -57,9 +57,7 @@
 - **深色模式**：跟随系统 / 手动指定
 - **全局开关**：`Alt+T`，改完立刻生效，不用刷新页面
 
-| 快捷设置 | 完整设置页 |
-|---|---|
-| ![工具栏弹窗](docs/images/popup.png) | ![设置页](docs/images/options.png) |
+![完整设置页](docs/images/options.png)
 
 <details>
 <summary>深色模式</summary>
