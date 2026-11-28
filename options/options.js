@@ -207,8 +207,10 @@ function bind() {
       aiPrompt: $('aiPrompt').value.trim(),
     };
     if (patch.aiEnabled) {
-      if (endpoint && !/^https:\/\/\S+$/i.test(endpoint)) {
-        toast('接口地址要以 https:// 开头');
+      // 本地回环地址（如 Ollama http://localhost:11434）允许 http，其余仍要求 https
+      const isLocalHttp = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/\S*)?$/i.test(endpoint);
+      if (endpoint && !isLocalHttp && !/^https:\/\/\S+$/i.test(endpoint)) {
+        toast('接口地址要以 https:// 开头（本地地址允许 http://）');
         return null;
       }
       if (endpoint && !patch.aiKey) { toast('先填一下 API Key'); return null; }
@@ -221,8 +223,10 @@ function bind() {
   $('saveAi').addEventListener('click', async () => {
     const patch = await saveAiFromForm();
     if (!patch) return;
-    // MV3 里后台 fetch 需要接口域名的可选权限，趁这次点击向用户申请
-    if (patch.aiEnabled && patch.aiEndpoint) {
+    // MV3 里后台 fetch 需要接口域名的可选权限，趁这次点击向用户申请。
+    // 本地 http 地址（如 Ollama）不在可选权限范围内（清单只声明了 https://*/*），
+    // 靠服务端允许跨域（OLLAMA_ORIGINS=*）即可正常请求，跳过申请。
+    if (patch.aiEnabled && patch.aiEndpoint && /^https:\/\//i.test(patch.aiEndpoint)) {
       const origin = aiOrigin(patch.aiEndpoint);
       if (origin && chrome.permissions && chrome.permissions.request) {
         try {
@@ -242,7 +246,7 @@ function bind() {
   $('testAi').addEventListener('click', async () => {
     const patch = await saveAiFromForm();
     if (!patch) return;
-    if (patch.aiEnabled && patch.aiEndpoint) {
+    if (patch.aiEnabled && patch.aiEndpoint && /^https:\/\//i.test(patch.aiEndpoint)) {
       const origin = aiOrigin(patch.aiEndpoint);
       if (origin && chrome.permissions && chrome.permissions.request) {
         try { await chrome.permissions.request({ origins: [origin] }); } catch (_) { /* ignore */ }
