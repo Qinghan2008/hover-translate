@@ -93,7 +93,8 @@ async function aiErr(cfg, word, sentence) {
 }
 
 t('未启用时拒绝', (await aiErr({ ...BASE_CFG, aiEnabled: false }, 'word', '')) === '未启用 AI 讲词');
-t('http 地址拒绝', (await aiErr({ ...BASE_CFG, aiEndpoint: 'http://api.example.com' }, 'w', '')) === '接口地址要以 https:// 开头');
+t('http 地址拒绝', (await aiErr({ ...BASE_CFG, aiEndpoint: 'http://api.example.com' }, 'w', '')) === '接口地址要以 https:// 开头（本地地址允许 http://）');
+t('本地 http 放行（Ollama）', (await aiErr({ ...BASE_CFG, aiEndpoint: 'http://localhost:11434/v1/chat/completions', aiKey: '' }, 'w', '')) === '未填写 API Key');
 t('缺 Key 拒绝', (await aiErr({ ...BASE_CFG, aiKey: '' }, 'w', '')) === '未填写 API Key');
 t('缺模型拒绝', (await aiErr({ ...BASE_CFG, aiModel: '' }, 'w', '')) === '未填写模型名称');
 
