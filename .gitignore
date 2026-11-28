@@ -1,0 +1,24 @@
+# 系统垃圾
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 编辑器
+.vscode/
+.idea/
+*.sublime-*
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-error.log*
+
+# 构建产物 / 打包
+*.zip
+*.crx
+*.pem
+dist/
+build/
+
+# 测试截图
+tools/shot-*.png
