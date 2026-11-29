@@ -44,6 +44,10 @@
   let config = Object.assign({}, FALLBACK_CONFIG);
   let hostDisabled = false;
 
+  // 文本长度上限（background 端 LOOKUP_MAX=400 会再兜一道）
+  const SENTENCE_MAX = 480;    // 双击 / 「整句」按钮取句上限
+  const SELECTION_MAX = 120;   // 「选中文本」触发时截取上限
+
   function hostInList(list) {
     if (!Array.isArray(list) || !list.length) return false;
     const host = location.hostname.toLowerCase();
@@ -619,7 +623,8 @@
   function request(text, kind) {
     const reqId = ++currentRequestId;
     // 弹窗还没盖上去之前先把语境句子抓出来（AI 讲词用）
-    lastSentence = (lastX >= 0 && lastY >= 0) ? (WORD.sentenceAt(lastX, lastY, 480) || '') : '';
+    lastSentence = (lastX >= 0 && lastY >= 0)
+      ? (WORD.sentenceAt(lastX, lastY, SENTENCE_MAX) || '') : '';
     const p = buildPopup();
     currentToken = text;
 
@@ -678,7 +683,7 @@
     mode = mode === 'word' ? 'sentence' : 'word';
     if (lastX < 0) return;
     const text = mode === 'sentence'
-      ? WORD.sentenceAt(lastX, lastY, 480)
+      ? WORD.sentenceAt(lastX, lastY, SENTENCE_MAX)
       : WORD.pickToken(lastX, lastY, { minLen: config.minLen, maxLen: config.maxLen });
     if (!text) {
       mode = mode === 'word' ? 'sentence' : 'word';
@@ -835,7 +840,7 @@
   function onDblClick(e) {
     if (!isActive() || !config.doubleClickSentence) return;
     if (isEditable(e.target) || shouldSkipTarget(e.target)) return;
-    const text = WORD.sentenceAt(e.clientX, e.clientY, 480);
+    const text = WORD.sentenceAt(e.clientX, e.clientY, SENTENCE_MAX);
     if (!text) return;
     e.stopPropagation();
     lastX = e.clientX;
@@ -857,7 +862,7 @@
     const text = sel.toString().trim();
     if (!text || text.length < 2) return;
 
-    const sentence = text.length > 120 ? text.slice(0, 120) : text;
+    const sentence = text.length > SELECTION_MAX ? text.slice(0, SELECTION_MAX) : text;
     const kind = /[\s]/.test(sentence) || sentence.length > 32 ? 'sentence' : 'word';
     lastX = e.clientX;
     lastY = e.clientY;

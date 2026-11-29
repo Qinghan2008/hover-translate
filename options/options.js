@@ -231,7 +231,9 @@ function bind() {
       if (origin && chrome.permissions && chrome.permissions.request) {
         try {
           const granted = await chrome.permissions.request({ origins: [origin] });
-          toast(granted ? 'AI 设置已保存，接口权限已授予' : '已保存，但未授予接口权限，讲词会失败');
+          toast(granted
+            ? 'AI 设置已保存，已授予 ' + origin + ' 权限'
+            : '已保存，但未授予 ' + origin + ' 权限，讲词会失败');
         } catch (_) {
           toast('AI 设置已保存（接口权限请求失败）');
         }

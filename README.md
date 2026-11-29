@@ -1,7 +1,8 @@
 # 瞬时划词翻译 · Hover Translate
 
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-2f6fed)](https://developer.chrome.com/docs/extensions/develop/migrate)
-[![Version](https://img.shields.io/badge/version-2.1.0-2f6fed)](https://github.com/Qinghan2008/hover-translate/releases)
+[![Version](https://img.shields.io/badge/version-2.1.1-2f6fed)](https://github.com/Qinghan2008/hover-translate/releases)
+[![CI](https://github.com/Qinghan2008/hover-translate/actions/workflows/ci.yml/badge.svg)](https://github.com/Qinghan2008/hover-translate/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Edge%20%7C%20Chrome%20%7C%20Firefox-lightgrey)](#安装)
 
@@ -103,7 +104,9 @@ node tools/build-firefox.mjs
 
 > Firefox 会把 `host_permissions` 当成可选权限：正式安装后需要在扩展详情里勾选「访问你的网站数据」，词典请求才能发出。临时载入时自动授予权限，不用手动开。
 
-**安装后确认**：工具栏出现蓝色「译」图标、扩展列表里显示「瞬时划词翻译 v2.0.0」、打开英文网页悬停能弹窗。
+**安装后确认**：工具栏出现蓝色「译」图标、扩展列表里显示「瞬时划词翻译 v2.1.1」、打开英文网页悬停能弹窗。
+
+> 发版前建议按 [docs/FIREFOX-VERIFY.md](docs/FIREFOX-VERIFY.md) 的清单在真实 Firefox 里过一遍（临时载入与正式安装的权限行为有差异）。
 
 ---
 
@@ -190,7 +193,7 @@ node tools/build-firefox.mjs
 hover-translate/
 ├── manifest.json            # MV3 清单（Chrome / Edge）
 ├── manifest.firefox.json    # MV3 清单（Firefox：事件页后台 + gecko id）
-├── background.js            # 后台：查询链路、缓存、配置（Chrome SW / Firefox 事件页共用）
+├── background.js            # 后台：查询链路、缓存、配置、串行写入队列（Chrome SW / Firefox 事件页共用）
 ├── content/
 │   ├── word.js              # 取词（纯函数，无副作用）
 │   └── content.js           # 悬停监听 + Shadow DOM 弹窗渲染
@@ -201,14 +204,17 @@ hover-translate/
 ├── book/
 │   ├── book.html
 │   ├── book.css
-│   ├── book.js              # 生词本 & 查词历史页
+│   ├── book.js              # 生词本 & 查词历史页（写操作走后台串行队列）
 │   └── export.js            # 导出构建器（纯函数，可单测）
 ├── options/
 │   ├── options.html
 │   ├── options.css
 │   └── options.js           # 完整设置页
 ├── icons/                   # 16 / 32 / 48 / 128
-├── docs/images/             # README 截图
+├── docs/
+│   ├── images/              # README 截图
+│   └── FIREFOX-VERIFY.md    # Firefox 真机验证清单
+├── .github/workflows/ci.yml # CI：离线自测 + Firefox 包构建
 ├── build/firefox/           # build-firefox.mjs 的产物，可直接载入 Firefox
 └── tools/                   # 开发与打包脚本，不影响运行
     ├── make_icons.py        # 生成图标
@@ -216,6 +222,7 @@ hover-translate/
     ├── test-background.mjs  # 查询链路自测（真实网络）
     ├── test-v2.mjs          # v2.0 新逻辑自测（离线，桩数据）
     ├── test-v21.mjs         # v2.1 新逻辑自测：生词本 / AI / 导出（离线，桩数据）
+    ├── test-v211.mjs        # v2.1.1 修复项自测：缓存键 / 写入串行化 / AI 校验（离线）
     ├── test-word.mjs        # 取词逻辑自测（模拟 DOM）
     ├── cdp-verify.mjs       # 真实浏览器端到端验证（CDP）
     ├── standalone-test.html # 自包含测试页（桩数据）
@@ -231,18 +238,23 @@ hover-translate/
 需要 Node 18+：
 
 ```bash
-# 取词逻辑（不需要网络）—— 21 项断言
+# 取词逻辑（不需要网络）—— 31 项断言
 node tools/test-word.mjs
 
 # v2.0 新逻辑：查询链优先级 + Free Dictionary 解析（不需要网络）—— 26 项断言
 node tools/test-v2.mjs
 
-# v2.1 新逻辑：生词本 / AI 讲词 / 导出构建器（不需要网络）—— 26 项断言
+# v2.1 新逻辑：生词本 / AI 讲词 / 导出构建器（不需要网络）—— 39 项断言
 node tools/test-v21.mjs
 
-# 翻译链路（需要网络）—— 17 项断言
+# v2.1.1 修复项：缓存键 / 写入串行化 / AI 接口校验（不需要网络）—— 23 项断言
+node tools/test-v211.mjs
+
+# 翻译链路（需要网络）
 node tools/test-background.mjs
 ```
+
+前三套 + v2.1.1 修复项由 GitHub Actions 在每次 push / PR 时自动运行（[.github/workflows/ci.yml](.github/workflows/ci.yml)）；真实网络测试依赖外部词典服务，只在手动触发时运行，避免外部服务抖动误报。
 
 `tools/test-page.html` 是手工测试页，加载插件后用浏览器打开它，里面覆盖了被标签切碎的词、连字符、撇号、表格、代码块、输入框、深色模式等场景。
 
@@ -259,7 +271,7 @@ node tools/test-background.mjs
 
 网络访问仅限四个固定域名：`dict.youdao.com`、`api.mymemory.translated.net`、`cn.bing.com`、`api.dictionaryapi.dev`（英英释义）。
 
-启用「AI 讲词」时，会为**你自己填写的接口域名**申请一条可选权限（浏览器会弹窗让你确认），不启用就永远不会申请，也不会有任何额外网络请求。
+启用「AI 讲词」时，会为**你自己填写的接口域名**申请一条可选权限（浏览器会弹窗让你确认，弹窗里就是那个域名），不启用就永远不会申请，也不会有任何额外网络请求。AI 请求禁止重定向（`redirect: 'error'`），授权的域名不会经 30x 跳转到别处。
 
 不收集任何数据，不上报任何统计，查询内容只发给你选定的翻译接口。API Key 只存在本机浏览器里，只随你的 AI 请求发给你自己填写的地址。
 

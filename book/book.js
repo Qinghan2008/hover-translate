@@ -127,15 +127,40 @@ function render() {
   }
 }
 
+/**
+ * 写操作走后台的串行队列（background.js 里所有「读改写」排成一列），
+ * 避免本页和后台的查询 / 收藏并发写入时互相覆盖。后台不可用（扩展刚重载）
+ * 时降级为只更新本页内存，行为与旧版一致。
+ */
+function sendBg(msg) {
+  return new Promise((resolve, reject) => {
+    try {
+      chrome.runtime.sendMessage(msg, (resp) => {
+        if (chrome.runtime.lastError) {
+          reject(new Error(chrome.runtime.lastError.message || '扩展上下文失效'));
+          return;
+        }
+        if (resp && resp.error) {
+          reject(new Error(resp.error));
+          return;
+        }
+        resolve(resp || {});
+      });
+    } catch (e) {
+      reject(e);
+    }
+  });
+}
+
 async function removeVocab(w) {
   vocab = vocab.filter((e) => e && e.w !== w);
-  await chrome.storage.local.set({ vocab });
+  await sendBg({ type: 'vocab:remove', w }).catch(() => { /* 仅更新本页 */ });
   render();
 }
 
 async function removeHistory(w) {
   history = history.filter((h) => h && h.w !== w);
-  await chrome.storage.local.set({ history });
+  await sendBg({ type: 'history:remove', w }).catch(() => { /* 仅更新本页 */ });
   render();
 }
 
@@ -176,7 +201,7 @@ function bind() {
     if (!vocab.length) return;
     if (!confirm('确定清空全部 ' + vocab.length + ' 个生词？')) return;
     vocab = [];
-    await chrome.storage.local.set({ vocab });
+    await sendBg({ type: 'vocab:clear' }).catch(() => { /* 仅更新本页 */ });
     render();
     toast('生词本已清空');
   });
@@ -185,7 +210,7 @@ function bind() {
     if (!history.length) return;
     if (!confirm('确定清空全部查词历史？')) return;
     history = [];
-    await chrome.storage.local.set({ history });
+    await sendBg({ type: 'history:clear' }).catch(() => { /* 仅更新本页 */ });
     render();
     toast('历史已清空');
   });

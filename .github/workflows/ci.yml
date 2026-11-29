@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  offline-tests:
+    name: 离线自测（不依赖外部服务）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: 取词逻辑自测（模拟 DOM）
+        run: node tools/test-word.mjs
+
+      - name: v2.0 新逻辑自测（查询链 / Free Dictionary 解析）
+        run: node tools/test-v2.mjs
+
+      - name: v2.1 新逻辑自测（生词本 / AI / 导出）
+        run: node tools/test-v21.mjs
+
+      - name: v2.1.1 修复自测（缓存键 / 写入串行化 / AI 校验）
+        run: node tools/test-v211.mjs
+
+      - name: Firefox 包构建
+        run: node tools/build-firefox.mjs
+
+  # 真实网络测试依赖有道 / MyMemory / 必应 / Free Dictionary 的公开接口，
+  # 稳定性不受我们控制，放主流程会把外部服务的抖动误报成代码问题。
+  # 需要时手动触发（workflow_dispatch），失败不影响主分支状态。
+  network-tests:
+    name: 真实网络自测（手动触发）
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: 翻译链路自测（真实网络）
+        run: node tools/test-background.mjs

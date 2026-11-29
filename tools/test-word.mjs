@@ -40,17 +40,27 @@ function text(s) { return new TextNode(s); }
 /**
  * 构造一棵树，并返回一个 caretRangeFromPoint 桩。
  * caret 以「整行拼接后的字符偏移」表示，方便断言。
+ * spec 支持：字符串、数组（每项是 string 或 {tag, text} 或 {tag, children:[...]}），
+ * children 可以继续嵌套，用来构造表格 / 列表 / 多层 span 等复杂结构。
  */
 function buildTree(spec) {
   const rootEl = new Element('div');
+
+  function appendItem(parent, item) {
+    if (typeof item === 'string') {
+      parent.append(text(item));
+    } else {
+      const el = new Element(item.tag);
+      const kids = item.children || (item.text != null ? [item.text] : []);
+      for (const k of kids) appendItem(el, k);
+      parent.append(el);
+    }
+  }
+
   if (typeof spec === 'string') {
     rootEl.append(text(spec));
   } else {
-    // spec: 数组，元素是 string 或 {tag:'b', text:'..'}
-    for (const item of spec) {
-      if (typeof item === 'string') rootEl.append(text(item));
-      else rootEl.append(new Element(item.tag).append(text(item.text)));
-    }
+    for (const item of spec) appendItem(rootEl, item);
   }
 
   // 把所有文本节点拍平，记录每个字符属于哪个节点
@@ -194,6 +204,98 @@ console.log('\n===== 跨段落不串句 =====\n');
   const word = loadWord(makeDocument(tree));
   tree.caretAt = whole.indexOf('two') + 1;
   check('换行断句', word.sentenceAt(0, 0, 480), 'Line two starts.');
+}
+
+console.log('\n===== 复杂结构（表格 / 列表 / br / ruby / 链接 / 多层 span）=====\n');
+{
+  // 表格：相邻单元格的词不能被拼到一起（TD 是块级，前后补 \n）
+  const tree = buildTree([{
+    tag: 'TABLE',
+    children: [
+      { tag: 'TR', children: [
+        { tag: 'TD', children: ['impact'] },
+        { tag: 'TD', children: ['theory'] },
+      ] },
+    ],
+  }]);
+  const whole = flatText(tree.rootEl);
+  const word = loadWord(makeDocument(tree));
+  tree.caretAt = whole.indexOf('theory') + 2;
+  check('表格相邻单元格取词不粘连', word.pickToken(0, 0, {}), 'theory');
+  check('表格单元格句子不跨格', word.sentenceAt(0, 0, 480), 'theory');
+  tree.caretAt = whole.indexOf('impact') + 2;
+  check('左边单元格的词完整', word.pickToken(0, 0, {}), 'impact');
+}
+
+{
+  // 列表：不同 li 的词互不粘连
+  const tree = buildTree([
+    { tag: 'UL', children: [
+      { tag: 'LI', children: ['apple'] },
+      { tag: 'LI', children: [{ tag: 'SPAN', children: ['banana'] }] },
+    ] },
+  ]);
+  const whole = flatText(tree.rootEl);
+  const word = loadWord(makeDocument(tree));
+  tree.caretAt = whole.indexOf('banana') + 1;
+  check('列表项之间不粘连', word.pickToken(0, 0, {}), 'banana');
+}
+
+{
+  // <br>：换行处断词
+  const tree = buildTree(['left', { tag: 'BR' }, 'right']);
+  const whole = flatText(tree.rootEl);
+  const word = loadWord(makeDocument(tree));
+  tree.caretAt = whole.indexOf('right') + 1;
+  check('br 换行断词', word.pickToken(0, 0, {}), 'right');
+  tree.caretAt = whole.indexOf('left') + 1;
+  check('br 前面的词完整', word.pickToken(0, 0, {}), 'left');
+}
+
+{
+  // 三层 span 包裹的词
+  const tree = buildTree([
+    'pre ',
+    { tag: 'SPAN', children: [
+      { tag: 'SPAN', children: [
+        { tag: 'SPAN', children: ['nested'] },
+      ] },
+    ] },
+    ' post',
+  ]);
+  const whole = flatText(tree.rootEl);
+  const word = loadWord(makeDocument(tree));
+  tree.caretAt = whole.indexOf('nested') + 3;
+  check('三层 span 包裹的词', word.pickToken(0, 0, {}), 'nested');
+}
+
+{
+  // 链接与相邻文本：链接里的词照常取
+  const tree = buildTree([
+    'click ',
+    { tag: 'A', children: ['release'] },
+    ' notes',
+  ]);
+  const whole = flatText(tree.rootEl);
+  const word = loadWord(makeDocument(tree));
+  tree.caretAt = whole.indexOf('release') + 2;
+  check('链接里的词', word.pickToken(0, 0, {}), 'release');
+  tree.caretAt = whole.indexOf('notes') + 1;
+  check('链接后面的词不粘连', word.pickToken(0, 0, {}), 'notes');
+}
+
+{
+  // ruby 注音（RUBY / RT / RP 都是行内，注音文本别混进词里）
+  const tree = buildTree([
+    { tag: 'RUBY', children: ['漢', { tag: 'RP', children: ['('] },
+      { tag: 'RT', children: ['kan'] }, { tag: 'RP', children: [')'] }] },
+    ' 字',
+  ]);
+  const whole = flatText(tree.rootEl);
+  const word = loadWord(makeDocument(tree));
+  tree.caretAt = whole.indexOf('kan') + 1;
+  check('ruby 注音里不取词（纯拉丁也能取但这里是注音）',
+    word.pickToken(0, 0, { maxLen: 2 }), null);
 }
 
 console.log(`\n===== ${pass} 通过 / ${fail} 失败 =====`);

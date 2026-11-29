@@ -41,6 +41,11 @@ const CACHE_MAX = 600;
 const CACHE_TTL = 30 * 60 * 1000;
 const HARD_TIMEOUT = 7000;
 
+// 文本截断上限统一成常量，和 content script 的语义对齐：
+const LOOKUP_MAX = 400;        // 查询文本（单词 / 整句共用）最长长度
+const AI_WORD_MAX = 64;        // AI 讲词：单词上限
+const AI_SENTENCE_MAX = 480;   // AI 讲词：所在句子上限
+
 const cache = new Map();       // key -> { t, data }
 const inflight = new Map();    // key -> Promise
 
@@ -479,6 +484,22 @@ function detectKind(text) {
 const VOCAB_MAX = 2000;
 const HISTORY_MAX = 500;
 
+/**
+ * 这些数据都是「读整个数组 → 改 → 写回」的结构，并发时（连续悬停多个词、
+ * 边查边收藏、生词本页面同时删除）各自会读到同一份旧数组，最后写回的人
+ * 把别人的更新覆盖掉。chrome.storage 没有事务，所以用一条 promise 队列
+ * 把本扩展上下文里的所有「读改写」排成一列（单个 Service Worker /
+ * 事件页实例内严格串行）。生词本页面的删除 / 清空也走消息进这条队列。
+ */
+let storeQueue = Promise.resolve();
+
+function serial(fn) {
+  const run = storeQueue.then(fn, fn);
+  // 队列本身吞掉失败，避免一次写失败卡死后面所有操作；错误仍返回给调用方
+  storeQueue = run.then(() => {}, () => {});
+  return run;
+}
+
 async function loadArr(key) {
   const o = await chrome.storage.local.get(key);
   const v = o[key];
@@ -487,51 +508,84 @@ async function loadArr(key) {
 
 /** 收藏 / 取消收藏，返回最新状态 */
 async function toggleVocab(entry) {
-  const vocab = await loadArr('vocab');
-  const w = String((entry && entry.word) || '').trim().toLowerCase();
-  if (!w) return false;
-  const i = vocab.findIndex((e) => e && e.w === w);
-  let saved;
-  if (i >= 0) {
-    vocab.splice(i, 1);
-    saved = false;
-  } else {
-    vocab.unshift({
-      w,
-      word: String(entry.word).trim(),
-      phon: String(entry.phon || ''),
-      defs: Array.isArray(entry.defs) ? entry.defs.slice(0, 2) : [],
-      ex: entry.ex || null,
-      ctx: String(entry.ctx || ''),
-      src: String(entry.src || ''),
-      t: Date.now(),
-      n: 1,
-    });
-    if (vocab.length > VOCAB_MAX) vocab.length = VOCAB_MAX;
-    saved = true;
-  }
-  await chrome.storage.local.set({ vocab });
-  return saved;
+  return serial(async () => {
+    const vocab = await loadArr('vocab');
+    const w = String((entry && entry.word) || '').trim().toLowerCase();
+    if (!w) return false;
+    const i = vocab.findIndex((e) => e && e.w === w);
+    let saved;
+    if (i >= 0) {
+      vocab.splice(i, 1);
+      saved = false;
+    } else {
+      vocab.unshift({
+        w,
+        word: String(entry.word).trim(),
+        phon: String(entry.phon || ''),
+        defs: Array.isArray(entry.defs) ? entry.defs.slice(0, 2) : [],
+        ex: entry.ex || null,
+        ctx: String(entry.ctx || ''),
+        src: String(entry.src || ''),
+        t: Date.now(),
+        n: 1,
+      });
+      if (vocab.length > VOCAB_MAX) vocab.length = VOCAB_MAX;
+      saved = true;
+    }
+    await chrome.storage.local.set({ vocab });
+    return saved;
+  });
 }
 
 /** 查过的词如果在生词本里，顺手把查询次数 +1 */
 async function bumpVocabCount(text) {
   const w = String(text || '').trim().toLowerCase();
   if (!w) return;
-  const vocab = await loadArr('vocab');
-  const e = vocab.find((x) => x && x.w === w);
-  if (!e) return;
-  e.n = (e.n || 1) + 1;
-  await chrome.storage.local.set({ vocab });
+  await serial(async () => {
+    const vocab = await loadArr('vocab');
+    const e = vocab.find((x) => x && x.w === w);
+    if (!e) return;
+    e.n = (e.n || 1) + 1;
+    await chrome.storage.local.set({ vocab });
+  });
 }
 
 async function addHistory(text, kind) {
   const w = String(text || '').trim().toLowerCase();
   if (!w) return;
-  const history = await loadArr('history');
-  history.unshift({ w, k: kind === 'sentence' ? 's' : 'w', t: Date.now() });
-  if (history.length > HISTORY_MAX) history.length = HISTORY_MAX;
-  await chrome.storage.local.set({ history });
+  await serial(async () => {
+    const history = await loadArr('history');
+    history.unshift({ w, k: kind === 'sentence' ? 's' : 'w', t: Date.now() });
+    if (history.length > HISTORY_MAX) history.length = HISTORY_MAX;
+    await chrome.storage.local.set({ history });
+  });
+}
+
+/** 生词本页面（book.js）的删除 / 清空，走同一条串行队列 */
+async function removeVocabEntry(w) {
+  await serial(async () => {
+    const vocab = await loadArr('vocab');
+    await chrome.storage.local.set({ vocab: vocab.filter((e) => e && e.w !== w) });
+  });
+}
+
+async function removeHistoryEntry(w) {
+  await serial(async () => {
+    const history = await loadArr('history');
+    await chrome.storage.local.set({ history: history.filter((h) => h && h.w !== w) });
+  });
+}
+
+async function clearVocab() {
+  await serial(async () => {
+    await chrome.storage.local.set({ vocab: [] });
+  });
+}
+
+async function clearHistory() {
+  await serial(async () => {
+    await chrome.storage.local.set({ history: [] });
+  });
 }
 
 /* ------------------------------------------- AI 语境讲词（OpenAI 兼容接口） */
@@ -553,12 +607,28 @@ function renderPrompt(tpl, word, sentence) {
   return t.replaceAll('{word}', String(word || '')).replaceAll('{sentence}', String(sentence || ''));
 }
 
+/** 是否本机回环地址（这些地址允许 http://，如本地 Ollama） */
+function isLoopbackHost(hostname) {
+  const h = String(hostname || '').toLowerCase();
+  return h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1'
+    || h.endsWith('.localhost');
+}
+
 async function aiExplain(word, sentence, cfg, signal) {
   if (!cfg.aiEnabled) throw new Error('未启用 AI 讲词');
   const endpoint = String(cfg.aiEndpoint || '').trim();
-  // 本地回环地址（如 Ollama http://localhost:11434）允许 http，其余仍要求 https
-  const isLocalHttp = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/\S*)?$/i.test(endpoint);
-  if (!isLocalHttp && !/^https:\/\/\S+$/i.test(endpoint)) {
+  let url;
+  try {
+    url = new URL(endpoint);
+  } catch (_) {
+    throw new Error('接口地址格式不正确（要完整的 https:// 地址，本地允许 http://）');
+  }
+  // 只认 http(s)；本地回环地址（如 Ollama http://localhost:11434）允许 http，其余要求 https
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error('接口地址格式不正确（要完整的 https:// 地址，本地允许 http://）');
+  }
+  const localHttp = url.protocol === 'http:' && isLoopbackHost(url.hostname);
+  if (url.protocol === 'http:' && !localHttp) {
     throw new Error('接口地址要以 https:// 开头（本地地址允许 http://）');
   }
   const key = String(cfg.aiKey || '').trim();
@@ -569,6 +639,8 @@ async function aiExplain(word, sentence, cfg, signal) {
   const res = await fetch(endpoint, {
     method: 'POST',
     signal,
+    // 用户只授权了填写的那个域名：禁止重定向，防止接口被 30x 带去别的域名
+    redirect: 'error',
     headers: {
       'Content-Type': 'application/json',
       Authorization: 'Bearer ' + key,
@@ -629,20 +701,24 @@ function chainOf(kind, prefer) {
 const sleep = (ms) => new Promise((res) => setTimeout(() => res(null), ms));
 
 async function translate(text, kindHint) {
-  const body = String(text || '').trim().slice(0, 400);
+  const body = String(text || '').trim().slice(0, LOOKUP_MAX);
   if (!body) return { error: 'empty' };
 
   const kind = kindHint === 'sentence' || kindHint === 'word'
     ? kindHint
     : detectKind(body);
-  const key = kind + '|' + body.toLowerCase();
+
+  // 结果内容受首选引擎（决定查询链）和英英释义开关影响，
+  // 必须一起进缓存键——否则切换首选引擎后还会命中旧引擎的缓存结果
+  const cfg = await getConfig();
+  const key = kind + '|' + cfg.prefer + '|' + (cfg.showEnDefs ? 'en1' : 'en0')
+    + '|' + body.toLowerCase();
 
   const hit = cacheGet(key);
   if (hit) return hit;
   if (inflight.has(key)) return inflight.get(key);
 
   const job = (async () => {
-    const cfg = await getConfig();
     const chain = chainOf(kind, cfg.prefer);
 
     // 英英释义与主链并行；主链出结果后若它还没回来，最多再等 1.2s
@@ -722,7 +798,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || typeof msg !== 'object') return;
 
   if (msg.type === 'lookup') {
-    const text = String(msg.text || '').trim().slice(0, 400);
+    const text = String(msg.text || '').trim().slice(0, LOOKUP_MAX);
     if (!text) {
       sendResponse({ error: 'empty' });
       return;
@@ -740,8 +816,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   if (msg.type === 'config:set') {
     (async () => {
-      const cur = await getConfig();
-      const next = { ...cur, ...(msg.patch || {}) };
+      // 配置也是读改写，进同一条串行队列，避免连续改设置时互相覆盖
+      const next = await serial(async () => {
+        const cur = await getConfig();
+        return { ...cur, ...(msg.patch || {}) };
+      });
       await chrome.storage.local.set({ config: next });
       // 页面端通过 chrome.storage.onChanged 自动收到更新，无需广播
       sendResponse({ config: next });
@@ -762,13 +841,42 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
+  // 生词本页面的删除 / 清空：走串行队列，避免和后台写入互相覆盖
+  if (msg.type === 'vocab:remove') {
+    removeVocabEntry(String(msg.w || ''))
+      .then(() => sendResponse({ ok: true }))
+      .catch((e) => sendResponse({ error: String((e && e.message) || e) }));
+    return true;
+  }
+
+  if (msg.type === 'vocab:clear') {
+    clearVocab()
+      .then(() => sendResponse({ ok: true }))
+      .catch((e) => sendResponse({ error: String((e && e.message) || e) }));
+    return true;
+  }
+
+  if (msg.type === 'history:remove') {
+    removeHistoryEntry(String(msg.w || ''))
+      .then(() => sendResponse({ ok: true }))
+      .catch((e) => sendResponse({ error: String((e && e.message) || e) }));
+    return true;
+  }
+
+  if (msg.type === 'history:clear') {
+    clearHistory()
+      .then(() => sendResponse({ ok: true }))
+      .catch((e) => sendResponse({ error: String((e && e.message) || e) }));
+    return true;
+  }
+
   if (msg.type === 'ai:explain' || msg.type === 'ai:test') {
     (async () => {
       const cfg = await getConfig();
       const word = msg.type === 'ai:test'
         ? 'serendipity'
-        : String(msg.word || '').trim().slice(0, 64);
-      const sentence = String(msg.sentence || '').trim().slice(0, 480);
+        : String(msg.word || '').trim().slice(0, AI_WORD_MAX);
+      const sentence = String(msg.sentence || '').trim().slice(0, AI_SENTENCE_MAX);
       if (!word) throw new Error('没有单词');
       const text = await withTimeout(
         (s) => aiExplain(word, sentence || 'A happy serendipity brought them together.', cfg, s),
@@ -787,8 +895,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 chrome.commands.onCommand.addListener(async (name) => {
   if (name !== 'toggle-enabled') return;
-  const cur = await getConfig();
-  await chrome.storage.local.set({ config: { ...cur, enabled: !cur.enabled } });
+  await serial(async () => {
+    const cur = await getConfig();
+    await chrome.storage.local.set({ config: { ...cur, enabled: !cur.enabled } });
+  });
 });
 
 /* ------------------------------------------------------- 安装时写入默认值 */
