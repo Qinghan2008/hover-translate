@@ -4,7 +4,9 @@ Firefox 的 MV3 实现与 Chrome 有差异（后台是事件页、`host_permissi
 可选权限授权 UI 不同）。这份清单供每次发版前在真实 Firefox 里过一遍。
 「临时载入」和正式安装的行为可能不一样，两种方式都要验。
 
-验证环境：Firefox 109+（`manifest.firefox.json` 的 `strict_min_version`）。
+验证环境：Firefox 128+（`manifest.firefox.json` 的 `strict_min_version`）。
+下限之所以是 128，是因为自定义 AI 接口的按需授权依赖 `optional_host_permissions`，
+这个键 Firefox 128 才支持；更低版本装了也授权不了。
 
 ## 1. 安装与权限
 

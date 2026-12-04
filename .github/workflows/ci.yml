@@ -31,6 +31,9 @@ jobs:
       - name: Firefox 包构建
         run: node tools/build-firefox.mjs
 
+      - name: Chrome 包构建
+        run: node tools/build-chrome.mjs
+
   # 真实网络测试依赖有道 / MyMemory / 必应 / Free Dictionary 的公开接口，
   # 稳定性不受我们控制，放主流程会把外部服务的抖动误报成代码问题。
   # 需要时手动触发（workflow_dispatch），失败不影响主分支状态。

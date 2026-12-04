@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "瞬时划词翻译 · Hover Translate",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "description": "鼠标悬停即出释义，只取当前一个词、不做全页翻译，秒开且几乎不占用网页进程。中英释义 + 英英释义 + 生词本 + AI 讲词。",
   "minimum_chrome_version": "102",
   "icons": {
