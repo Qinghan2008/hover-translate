@@ -21,7 +21,18 @@ const out = path.join(root, 'build', 'firefox');
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 
-const items = ['background.js', 'content', 'popup', 'options', 'icons', 'LICENSE', 'README.md'];
+const items = [
+  'background.js',
+  'content',
+  'popup',
+  'options',
+  'book',
+  'icons',
+  'LICENSE',
+  'README.md',
+  'PRIVACY.md',
+  'SECURITY.md',
+];
 for (const item of items) {
   const src = path.join(root, item);
   if (!fs.existsSync(src)) {
