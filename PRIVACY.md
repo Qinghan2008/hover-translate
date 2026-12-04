@@ -26,6 +26,11 @@
 
 2. **AI 讲词（默认关闭、完全可选）**：只有当你主动在设置中启用并填写你自己的 OpenAI 兼容接口地址后，点击「AI 讲词」才会把**单词 + 它所在的句子**发送到**你自己填写的**那个地址。未启用时此功能不存在、相应权限保持未授权、不产生任何额外网络请求。
 
+> 与 AMO 清单声明的对应关系：`manifest.firefox.json` 中
+> `browser_specific_settings.gecko.data_collection_permissions.required = ["websiteContent"]`，
+> 指的就是上面第 1 项（光标下那一个词/句会离开设备去查词典）。除此之外不收集任何数据，
+> 因此没有 `optional` 项，也没有 `technicalAndInteraction`。
+
 ## 三、不会离开你设备的数据
 
 以下数据仅保存在你本机浏览器的 `chrome.storage.local` 中，从不外发：

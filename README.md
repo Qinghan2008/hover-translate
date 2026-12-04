@@ -1,7 +1,7 @@
 # 瞬时划词翻译 · Hover Translate
 
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-2f6fed)](https://developer.chrome.com/docs/extensions/develop/migrate)
-[![Version](https://img.shields.io/badge/version-2.1.2-2f6fed)](https://github.com/Qinghan2008/hover-translate/releases)
+[![Version](https://img.shields.io/badge/version-2.1.3-2f6fed)](https://github.com/Qinghan2008/hover-translate/releases)
 [![CI](https://github.com/Qinghan2008/hover-translate/actions/workflows/ci.yml/badge.svg)](https://github.com/Qinghan2008/hover-translate/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Edge%20%7C%20Chrome%20%7C%20Firefox-lightgrey)](#安装)
@@ -105,9 +105,9 @@ node tools/build-firefox.mjs
 
 > Firefox 会把 `host_permissions` 当成可选权限：正式安装后需要在扩展详情里勾选「访问你的网站数据」，词典请求才能发出。临时载入时自动授予权限，不用手动开。
 
-> **Firefox 128+**：自定义 AI 接口的按需授权依赖 `optional_host_permissions`，这个键 Firefox 到 128 才支持，所以 `strict_min_version` 定在 `128.0`。更低版本装不上。
+> **Firefox 140+**：`strict_min_version` 是 `140.0`。两个原因——自定义 AI 接口的按需授权依赖 `optional_host_permissions`（Firefox 128 起），而 AMO 自 2025-11-03 起要求新扩展声明 `data_collection_permissions`（Firefox 140 起）。扩展为此声明 `required: ["websiteContent"]`：光标下的单词/句子里会发给词典接口和（启用时）你配置的 AI 接口，仅此而已，不做行为追踪。详见 [PRIVACY.md](PRIVACY.md)。
 
-**安装后确认**：工具栏出现蓝色「译」图标、扩展列表里显示「瞬时划词翻译 v2.1.2」、打开英文网页悬停能弹窗、点「生词本」能打开收藏页。
+**安装后确认**：工具栏出现蓝色「译」图标、扩展列表里显示「瞬时划词翻译 v2.1.3」、打开英文网页悬停能弹窗、点「生词本」能打开收藏页。
 
 > 发版前建议按 [docs/FIREFOX-VERIFY.md](docs/FIREFOX-VERIFY.md) 的清单在真实 Firefox 里过一遍（临时载入与正式安装的权限行为有差异）。
 

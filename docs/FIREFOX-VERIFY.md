@@ -4,9 +4,10 @@ Firefox 的 MV3 实现与 Chrome 有差异（后台是事件页、`host_permissi
 可选权限授权 UI 不同）。这份清单供每次发版前在真实 Firefox 里过一遍。
 「临时载入」和正式安装的行为可能不一样，两种方式都要验。
 
-验证环境：Firefox 128+（`manifest.firefox.json` 的 `strict_min_version`）。
-下限之所以是 128，是因为自定义 AI 接口的按需授权依赖 `optional_host_permissions`，
-这个键 Firefox 128 才支持；更低版本装了也授权不了。
+验证环境：Firefox 140+（`manifest.firefox.json` 的 `strict_min_version`）。
+下限 140 与两个清单键有关：自定义 AI 接口的按需授权依赖 `optional_host_permissions`（Firefox 128 起）；
+AMO 自 2025-11-03 起要求新扩展在 `browser_specific_settings.gecko.data_collection_permissions` 里声明数据用途，
+该键 Firefox 140 起才支持。本扩展声明 `required: ["websiteContent"]`（光标下的词/句子会发给词典与 AI 接口）。
 
 ## 1. 安装与权限
 
