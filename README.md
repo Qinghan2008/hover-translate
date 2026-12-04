@@ -71,6 +71,17 @@
 
 ## 安装
 
+### 直接下载
+
+不想折腾开发者模式的话，用 [Releases](https://github.com/Qinghan2008/hover-translate/releases/latest) 里打好的包（版本号以 Release 页为准）：
+
+| 浏览器 | 选哪个文件 | 怎么装 |
+|---|---|---|
+| Chrome / Edge | `hover-translate-v2.1.3.zip` | 解压 → `chrome://extensions` / `edge://extensions` → 开发者模式 → 加载已解压的扩展程序 |
+| Firefox 140+ | `hover-translate-v2.1.3-firefox.zip` | 解压 → `about:debugging#/runtime/this-firefox` → 临时载入附加组件 → 选里面的 `manifest.json` |
+
+> Firefox 版已提交 [addons.mozilla.org](https://addons.mozilla.org/) 审核，通过后这里会补上「添加到 Firefox」的直接安装链接。
+
 ### Edge
 
 1. 打开 `edge://extensions/`
@@ -85,7 +96,6 @@
 3. 点「加载已解压的扩展程序」，选择本仓库目录
 4. 完成。
 
-> 也可以用 [Releases](https://github.com/Qinghan2008/hover-translate/releases) 里打包好的 zip：解压后按上面步骤加载。
 > 想装在其它电脑上，直接把文件夹拷过去重新加载即可。
 > 打发布包用 `node tools/build-chrome.mjs`，产物在 `build/chrome/`（与 Firefox 包共用同一份文件清单和自检）。
 
@@ -268,6 +278,20 @@ node tools/test-background.mjs
 
 ---
 
+## 版本记录
+
+| 版本 | 要点 |
+|---|---|
+| **2.1.3** | 补 AMO 必需的 `data_collection_permissions`（`websiteContent`）；Firefox 最低版本提到 140 |
+| 2.1.2 | Firefox 包补打 `book/` 生词本目录；Chrome / Firefox 打包脚本化并按清单与 `getURL` 引用自检 |
+| 2.1.1 | 缓存键含首选引擎、存储写入串行化、AI 接口地址校验加强；新增 CI 与离线测试 |
+| 2.1.0 | 生词本、AI 语境讲词、Anki / CSV 导出、修饰键悬停、英英释义、iframe 支持、Firefox 支持 |
+| 1.0.0 | 首个版本：悬停查词、中文释义 + 音标 + 双语例句 |
+
+每个版本的改动与安装包见 [Releases](https://github.com/Qinghan2008/hover-translate/releases)。
+
+---
+
 ## 权限说明
 
 只有两个权限，都很克制：
@@ -280,6 +304,8 @@ node tools/test-background.mjs
 启用「AI 讲词」时，会为**你自己填写的接口域名**申请一条可选权限（浏览器会弹窗让你确认，弹窗里就是那个域名），不启用就永远不会申请，也不会有任何额外网络请求。AI 请求禁止重定向（`redirect: 'error'`），授权的域名不会经 30x 跳转到别处。
 
 不收集任何数据，不上报任何统计，查询内容只发给你选定的翻译接口。API Key 只存在本机浏览器里，只随你的 AI 请求发给你自己填写的地址。
+
+> 对应 Firefox 商店的声明：清单里写的是 `data_collection_permissions: { required: ["websiteContent"] }`，指的就是「被查的那个词会离开设备去查词典」这一件事，Firefox 安装时会把它展示给用户。除此之外没有别的采集项。
 
 **完整的隐私与安全说明（哪些数据会离开浏览器、哪些不会、如何自行验证）见 [SECURITY.md](SECURITY.md)。**
 
