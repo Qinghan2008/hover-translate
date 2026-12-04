@@ -71,7 +71,7 @@
 
 ## 安装
 
-> **已上架 Microsoft Edge 扩展商城**，不想折腾开发者模式的话，直接在商店里点「获取」就能用：[瞬时划词翻译 · Hover Translate](https://microsoftedge.microsoft.com/addons/detail/egnahllleojnblpaddjgdiiibhjnghhm)。
+> **已上架 Microsoft Edge 扩展商城**，不想折腾开发者模式的话，直接在商店里点「获取」就能用：[瞬时划词翻译 · Hover Translate](https://microsoftedge.microsoft.com/addons/detail/egnahllleojnblpaddjgdiiibhjnghhm)。商店版本更新需过审，会比本仓库晚几天，最新修复以 [Releases](https://github.com/Qinghan2008/hover-translate/releases/latest) 为准。
 
 ### 直接下载
 
